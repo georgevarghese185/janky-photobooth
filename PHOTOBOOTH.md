@@ -1,0 +1,56 @@
+# Photobooth Mode — Requirements
+
+Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-controlled photobooth.
+
+## Setup
+- Phone: app open, plugged in, back camera facing the backdrop.
+- Tablet: same Wi-Fi, opens the controller web app in a browser.
+- One Google account, configured once via the admin page.
+- Internet at the venue is reliable.
+
+## Phone app
+- Keep the normal camera UI, so focus, brightness, zoom and other settings stay adjustable on the phone.
+- Add a control that shows the LAN URL (`https://<ip>:<port>`) as a QR code for the tablet to scan.
+- An embedded HTTPS server serves the static web app and the API.
+- Reliability: the server runs in a foreground service, the screen stays on, and the app holds a Wi-Fi lock. Watch for heat during long runs.
+- Autofocus: continuous AF, plus an AF trigger just before each capture, so groups standing close to the camera stay sharp.
+- Photos are saved where the app saves them today (MediaStore).
+
+## Security
+- HTTPS with a self-signed certificate generated on first run.
+  - The tablet accepts the browser warning once. No user-CA install.
+- IP is whatever the router assigns; the port is any free one. The QR code is how the tablet finds the phone.
+- The admin sets a password on first setup. It's used to:
+  - log in to the admin page;
+  - authorize the controller on first load. The server then issues a long-lived token.
+- Two roles: the guest token can't reach admin pages or APIs.
+- Recommend screen pinning or a kiosk browser on the tablet.
+
+## Controller web app (tablet)
+- Live preview: MJPEG over HTTP(S). WebRTC may come later if the lag is bad.
+- Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
+- Thumbnail strip at the bottom with all photos in the current session; guests can delete photos or keep taking more.
+- An "End session" button.
+
+## Sessions & upload
+- Each session gets a Drive folder: `<root>/<session timestamp>`.
+- Each photo uploads as soon as it's taken.
+- Uploads and deletes share one ordered queue: deleting a photo mid-session queues a Drive delete between the uploads.
+- On "End session":
+  1. Wait until the upload queue for that session is empty (show progress).
+  2. Make the folder "anyone with the link can view".
+  3. Show the QR code of the Drive folder link.
+- The QR screen tells guests to:
+  - photo the QR code so they keep the link;
+  - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
+- Uploads retry automatically on failure.
+- No email collection.
+
+## Google Drive auth (admin page)
+- OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
+- Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.
+- The refresh token is stored on the phone.
+- The OAuth app in Google Cloud must be published to "Production" (tokens in "Testing" mode expire after 7 days).
+
+## Build
+- Change `applicationId` to `com.georgevm.janky_photobooth` (Android IDs can't contain hyphens).
