@@ -6,12 +6,15 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.grapheneos.camera.R
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -34,6 +37,11 @@ object PhotoboothQrDialog {
         val url = NetworkInfo.serverUrl(port)
         if (url == null) {
             message(activity, R.string.photobooth_no_network)
+            return
+        }
+        Auth.init(activity.applicationContext)
+        if (!Auth.hasPassword()) {
+            setPassword(activity)
             return
         }
         val dm = activity.resources.displayMetrics
@@ -59,10 +67,72 @@ object PhotoboothQrDialog {
             )
         })
 
+        // enough of the fingerprint to compare with what the browser shows
+        val fingerprint = runCatching { TlsCert.fingerprint().take(11) }.getOrNull()
+        if (fingerprint != null) {
+            layout.addView(TextView(activity).apply {
+                text = activity.getString(R.string.photobooth_cert_fingerprint, fingerprint)
+                textSize = 12f
+                gravity = Gravity.CENTER
+            })
+        }
+
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.photobooth_qr_title)
             .setView(layout)
             .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.photobooth_reset_password) { _, _ -> confirmReset(activity) }
+            .show()
+    }
+
+    private fun setPassword(activity: Activity) {
+        val pad = (20 * activity.resources.displayMetrics.density).toInt()
+        fun field(hintId: Int) = EditText(activity).apply {
+            setHint(hintId)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val password = field(R.string.photobooth_password_hint)
+        val repeat = field(R.string.photobooth_password_repeat_hint)
+        val layout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(TextView(activity).apply { setText(R.string.photobooth_set_password_message) })
+            addView(password)
+            addView(repeat)
+        }
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.photobooth_set_password_title)
+            .setView(layout)
+            .setPositiveButton(R.string.photobooth_save, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        // replaces the default listener, so a bad entry keeps the dialog open
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val pw = password.text.toString()
+            when {
+                pw.length < Auth.MIN_PASSWORD_LENGTH -> password.error = activity.getString(
+                    R.string.photobooth_password_too_short, Auth.MIN_PASSWORD_LENGTH
+                )
+                pw != repeat.text.toString() ->
+                    repeat.error = activity.getString(R.string.photobooth_password_mismatch)
+                else -> {
+                    Auth.setPassword(pw)
+                    dialog.dismiss()
+                    show(activity)
+                }
+            }
+        }
+    }
+
+    private fun confirmReset(activity: Activity) {
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.photobooth_reset_password)
+            .setMessage(R.string.photobooth_reset_password_message)
+            .setPositiveButton(R.string.photobooth_reset) { _, _ ->
+                Auth.reset()
+                show(activity)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 

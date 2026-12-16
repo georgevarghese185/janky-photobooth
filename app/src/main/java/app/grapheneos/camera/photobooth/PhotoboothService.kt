@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import app.grapheneos.camera.R
 import app.grapheneos.camera.ui.activities.MainActivity
 import java.io.IOException
+import javax.net.ssl.SSLServerSocketFactory
 
 class PhotoboothService : Service() {
 
@@ -54,6 +55,7 @@ class PhotoboothService : Service() {
         super.onCreate()
         // before the server starts, and before any capture can happen
         PhotoboothSession.init(applicationContext)
+        Auth.init(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -87,18 +89,26 @@ class PhotoboothService : Service() {
     }
 
     private fun startServer() {
+        val tls = try {
+            TlsCert.serverSocketFactory()
+        } catch (e: Exception) {
+            // never fall back to plain HTTP
+            Log.e(TAG, "Could not set up TLS", e)
+            stopSelf()
+            return
+        }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val saved = prefs.getInt(KEY_PORT, 0)
         if (saved != 0) {
             try {
-                server = PhotoboothServer(applicationContext, saved).also { it.start() }
+                server = newServer(saved, tls).also { it.start() }
                 currentPort = saved
                 return
             } catch (e: IOException) {
                 Log.w(TAG, "Saved port $saved unavailable, picking a new one", e)
             }
         }
-        val s = PhotoboothServer(applicationContext, 0)
+        val s = newServer(0, tls)
         try {
             s.start() // throws IOException only if no port at all can be bound
         } catch (e: IOException) {
@@ -110,6 +120,11 @@ class PhotoboothService : Service() {
         currentPort = s.listeningPort
         prefs.edit().putInt(KEY_PORT, s.listeningPort).apply()
     }
+
+    private fun newServer(port: Int, tls: SSLServerSocketFactory) =
+        PhotoboothServer(applicationContext, port).apply {
+            makeSecure(tls, arrayOf("TLSv1.3", "TLSv1.2"))
+        }
 
     private fun acquireLocks() {
         wakeLock = getSystemService(PowerManager::class.java)

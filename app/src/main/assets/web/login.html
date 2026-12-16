@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janky Photobooth: log in</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="page">
+<form id="form">
+  <h1 id="heading">Unlock photobooth</h1>
+  <input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+  <button id="submit">Log in</button>
+  <p id="error" class="error" role="alert"></p>
+  <p id="back" hidden><a href="/">Back to the photobooth</a></p>
+</form>
+<script src="/login.js"></script>
+</body>
+</html>

@@ -20,6 +20,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - HTTPS with a self-signed certificate generated on first run.
   - The tablet accepts the browser warning once. No user-CA install.
 - IP is whatever the router assigns; the port is any free one. The QR code is how the tablet finds the phone.
+- The first password is set on the phone, never over the network. It can be reset there too, which signs everyone out.
 - The admin sets a password on first setup. It's used to:
   - log in to the admin page;
   - authorize the controller on first load. The server then issues a long-lived token.

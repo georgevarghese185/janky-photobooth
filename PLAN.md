@@ -35,6 +35,7 @@ Detailed steps: [docs/archive/phase-3-implementation.md](docs/archive/phase-3-im
 - **Verify:** take photos from the tablet; they show in the strip and in the phone's gallery; delete removes them.
 
 ### 4. HTTPS + auth
+Detailed steps: [docs/archive/phase-4-implementation.md](docs/archive/phase-4-implementation.md).
 - Self-signed cert on first run; switch server to HTTPS; QR shows `https://`.
 - First-run admin password setup; admin login page.
 - Controller asks for the password once, then stores a long-lived guest token.

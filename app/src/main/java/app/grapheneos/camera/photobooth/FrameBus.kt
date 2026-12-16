@@ -14,6 +14,7 @@ object FrameBus {
     private var nextToken = 1L
     private var viewerToken = 0L
     private var viewerId: String? = null
+    private var viewerAuthId: String? = null
 
     // fps measurement
     private var fpsWindowStart = SystemClock.elapsedRealtime()
@@ -62,8 +63,11 @@ object FrameBus {
         }
     }
 
-    /** Makes [id] the viewer, ending any previous one. Returns this connection's token. */
-    fun connect(id: String): Long {
+    /**
+     * Makes [id] the viewer, ending any previous one. [authId] is the login token it connected
+     * with. Returns this connection's token.
+     */
+    fun connect(id: String, authId: String): Long {
         val hadViewer: Boolean
         val token: Long
         synchronized(lock) {
@@ -71,6 +75,7 @@ object FrameBus {
             token = nextToken++
             viewerToken = token
             viewerId = id
+            viewerAuthId = authId
             lock.notifyAll() // wakes the old stream so it sees it was taken over
         }
         if (!hadViewer) PhotoboothPreview.onViewerChanged()
@@ -81,10 +86,25 @@ object FrameBus {
     fun disconnect(token: Long) {
         synchronized(lock) {
             if (token != viewerToken) return
-            viewerToken = 0L
-            viewerId = null
+            freeSlot()
         }
         PhotoboothPreview.onViewerChanged()
+    }
+
+    /** Ends the stream if the login token [authId] owns it. */
+    fun disconnectAuth(authId: String) {
+        synchronized(lock) {
+            if (viewerToken == 0L || viewerAuthId != authId) return
+            freeSlot()
+            lock.notifyAll()
+        }
+        PhotoboothPreview.onViewerChanged()
+    }
+
+    private fun freeSlot() {
+        viewerToken = 0L
+        viewerId = null
+        viewerAuthId = null
     }
 
     /** Called when the stream use case is unbound, so stale frames aren't served as live. */

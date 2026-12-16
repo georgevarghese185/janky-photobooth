@@ -8,8 +8,10 @@ import android.os.SystemClock
 import android.util.Log
 import app.grapheneos.camera.BuildConfig
 import fi.iki.elonen.NanoHTTPD
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.FileNotFoundException
+import java.net.URLEncoder
 
 class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
@@ -19,50 +21,262 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         private const val MIME_JSON = "application/json; charset=utf-8"
         private const val MIME_JS = "text/javascript; charset=utf-8"
         private const val MIME_CSS = "text/css; charset=utf-8"
+
+        private const val GUEST_COOKIE = "pb_guest"
+        private const val ADMIN_COOKIE = "pb_admin"
+        private const val GUEST_MAX_AGE_SEC = 400 * 24 * 60 * 60 // Chrome's cap
+        private const val MAX_BODY_BYTES = 4096L
+        private const val SETUP_MESSAGE = "Finish setup on the phone"
     }
 
     private val startedAt = SystemClock.elapsedRealtime()
 
-    private val photoPath = Regex("^/api/photos/([^/]+)(/thumb)?$")
-
-    private val knownPaths = setOf(
-        "/", "/index.html", "/app.js", "/app.css", "/status.html", "/api/status", "/stream",
-        "/api/frame.jpg", "/api/capture", "/api/session", "/api/session/end",
+    private class Request(
+        val session: IHTTPSession,
+        val match: MatchResult,
+        /** The caller's highest valid token, if any. */
+        val auth: Token?,
+        val body: JSONObject?,
     )
 
-    override fun serve(session: IHTTPSession): Response = try {
-        val uri = session.uri
-        val m = session.method
-        if (m == Method.POST) drainBody(session)
-        val photoMatch = photoPath.matchEntire(uri)
-        when {
-            m == Method.GET && (uri == "/" || uri == "/index.html") -> asset("web/index.html", MIME_HTML)
-            m == Method.GET && uri == "/app.js" -> asset("web/app.js", MIME_JS)
-            m == Method.GET && uri == "/app.css" -> asset("web/app.css", MIME_CSS)
-            m == Method.GET && uri == "/status.html" -> asset("web/status.html", MIME_HTML)
-            m == Method.GET && uri == "/api/status" -> status()
-            m == Method.GET && uri == "/stream" -> stream(session)
-            m == Method.GET && uri == "/api/frame.jpg" -> singleFrame()
-            m == Method.POST && uri == "/api/capture" -> capture()
-            m == Method.GET && uri == "/api/session" -> json(PhotoboothSession.toJson())
-            m == Method.POST && uri == "/api/session/end" -> json(PhotoboothSession.end())
-            photoMatch != null ->
-                photo(m, photoMatch.groupValues[1], photoMatch.groupValues[2].isNotEmpty())
-            uri in knownPaths -> methodNotAllowed()
-            else -> notFound()
+    /** A null [role] means public. [page] routes answer with HTML, redirects included. */
+    private class Route(
+        val method: Method,
+        val path: Regex,
+        val role: Role?,
+        val page: Boolean,
+        val handler: (Request) -> Response,
+    )
+
+    private fun get(path: String, role: Role?, handler: (Request) -> Response) =
+        Route(Method.GET, Regex(path), role, false, handler)
+
+    private fun post(path: String, role: Role?, handler: (Request) -> Response) =
+        Route(Method.POST, Regex(path), role, false, handler)
+
+    private fun delete(path: String, role: Role?, handler: (Request) -> Response) =
+        Route(Method.DELETE, Regex(path), role, false, handler)
+
+    private fun page(path: String, role: Role?, file: String) =
+        Route(Method.GET, Regex(path), role, true) { asset("web/$file", MIME_HTML) }
+
+    private fun script(path: String, role: Role?, file: String) =
+        get(path, role) { asset("web/$file", MIME_JS) }
+
+    private val routes = listOf(
+        page("/login", null, "login.html"),
+        script("/login\\.js", null, "login.js"),
+        get("/app\\.css", null) { asset("web/app.css", MIME_CSS) },
+        post("/api/login", null, ::login),
+
+        page("/|/index\\.html", Role.GUEST, "index.html"),
+        script("/app\\.js", Role.GUEST, "app.js"),
+        get("/stream", Role.GUEST) { stream(it) },
+        get("/api/frame\\.jpg", Role.GUEST) { singleFrame() },
+        get("/api/status", Role.GUEST) { status(it.auth!!.role) },
+        get("/api/session", Role.GUEST) { json(PhotoboothSession.toJson()) },
+        post("/api/capture", Role.GUEST) { capture() },
+        post("/api/session/end", Role.GUEST) { json(PhotoboothSession.end()) },
+        get("/api/photos/([^/]+)", Role.GUEST) { photo(it.match.groupValues[1]) },
+        get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
+        delete("/api/photos/([^/]+)", Role.GUEST) { deletePhoto(it.match.groupValues[1]) },
+
+        page("/admin", Role.ADMIN, "admin.html"),
+        script("/admin\\.js", Role.ADMIN, "admin.js"),
+        page("/status\\.html", Role.ADMIN, "status.html"),
+        get("/api/admin/tokens", Role.ADMIN) { listTokens(it.auth!!) },
+        delete("/api/admin/tokens", Role.ADMIN) { Auth.revokeAll(Role.GUEST); noContent() },
+        delete("/api/admin/tokens/([0-9a-f]{16})", Role.ADMIN) {
+            if (Auth.revoke(it.match.groupValues[1]) != null) noContent() else notFound()
+        },
+        post("/api/admin/password", Role.ADMIN, ::changePassword),
+        post("/api/logout", Role.ADMIN, ::logout),
+    )
+
+    override fun serve(session: IHTTPSession): Response {
+        val response = try {
+            handle(session)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error serving ${session.uri}", e)
+            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Internal error")
         }
-    } catch (e: Exception) {
-        Log.e(TAG, "Error serving ${session.uri}", e)
-        newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Internal error")
+        response.addHeader("X-Content-Type-Options", "nosniff")
+        response.addHeader("Referrer-Policy", "no-referrer")
+        return response
     }
 
-    /** No route takes a body, but an unread one would break keep-alive. */
-    private fun drainBody(session: IHTTPSession) {
-        try {
-            session.parseBody(HashMap())
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not read the request body", e)
+    private fun handle(session: IHTTPSession): Response {
+        val m = session.method
+        val length = session.headers["content-length"]
+        if (length != null && (length.toLongOrNull() ?: Long.MAX_VALUE) > MAX_BODY_BYTES) {
+            // the body stays unread, so the connection can't be reused
+            return error(Response.Status.PAYLOAD_TOO_LARGE, "Request too large")
+                .apply { addHeader("Connection", "close") }
         }
+        // before any early return: an unread body would break keep-alive
+        val body = if (m == Method.POST || m == Method.DELETE) readJson(session) else null
+
+        val uri = session.uri
+        val samePath = routes.mapNotNull { r -> r.path.matchEntire(uri)?.let { r to it } }
+        val found = samePath.firstOrNull { it.first.method == m }
+
+        if (!Auth.hasPassword()) return setupRequired(found?.first?.page == true)
+        if (found == null) return if (samePath.isEmpty()) notFound() else methodNotAllowed()
+        val (route, match) = found
+
+        if ((m == Method.POST || m == Method.DELETE) && !sameOrigin(session)) {
+            return error(Response.Status.FORBIDDEN, "Cross-origin request")
+        }
+
+        val auth = caller(session)
+        val required = route.role
+        if (required != null && (auth == null || !auth.role.allows(required))) {
+            return when {
+                // a guest asking for an admin page is sent to the admin login
+                route.page -> redirectToLogin(if (required == Role.ADMIN) "/admin" else uri)
+                auth == null -> error(Response.Status.UNAUTHORIZED, "login required")
+                else -> error(Response.Status.FORBIDDEN, "admin login required")
+            }
+        }
+        return route.handler(Request(session, match, auth, body))
+    }
+
+    /** Null when there is no body or it isn't a JSON object. */
+    private fun readJson(session: IHTTPSession): JSONObject? = try {
+        // NanoHTTPD assumes US-ASCII without a charset, which would mangle passwords
+        if (session.headers["content-type"]?.startsWith("application/json") == true) {
+            session.headers["content-type"] = "application/json; charset=UTF-8"
+        }
+        val files = HashMap<String, String>()
+        session.parseBody(files)
+        files["postData"]?.let { JSONObject(it) }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read the request body", e)
+        null
+    }
+
+    private fun sameOrigin(session: IHTTPSession): Boolean {
+        val host = session.headers["host"] ?: return false
+        return session.headers["origin"] == "https://$host"
+    }
+
+    private fun cookieToken(session: IHTTPSession, name: String): Token? =
+        session.cookies.read(name)?.let { Auth.lookup(it) }
+
+    private fun caller(session: IHTTPSession): Token? =
+        cookieToken(session, ADMIN_COOKIE)?.takeIf { it.role == Role.ADMIN }
+            ?: cookieToken(session, GUEST_COOKIE)
+
+    private fun redirectToLogin(next: String): Response {
+        @Suppress("DEPRECATION") // browsers handle 302 fine for a GET
+        val response = newFixedLengthResponse(Response.Status.FOUND, MIME_PLAINTEXT, "")
+        val encoded = URLEncoder.encode(next, "UTF-8").replace("%2F", "/")
+        response.addHeader("Location", "/login?next=$encoded")
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
+    private fun setupRequired(page: Boolean): Response {
+        if (!page) return error(Response.Status.SERVICE_UNAVAILABLE, SETUP_MESSAGE)
+        val html = "<!DOCTYPE html><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<title>Janky Photobooth</title><h1>$SETUP_MESSAGE</h1>"
+        return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_HTML, html)
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    private fun setCookie(response: Response, name: String, value: String, maxAgeSec: Int) {
+        // NanoHTTPD keeps one value per header name, so only one cookie per response
+        response.addHeader(
+            "Set-Cookie",
+            "$name=$value; Max-Age=$maxAgeSec; Path=/; HttpOnly; Secure; SameSite=Strict"
+        )
+    }
+
+    private fun login(request: Request): Response {
+        val password = request.body?.opt("password") as? String
+        val role = when (request.body?.opt("role")) {
+            "guest" -> Role.GUEST
+            "admin" -> Role.ADMIN
+            else -> null
+        }
+        if (password == null || role == null) {
+            return error(Response.Status.BAD_REQUEST, "password and role are required")
+        }
+        val session = request.session
+        val ip = session.remoteIpAddress
+        synchronized(Auth.loginLock) {
+            Auth.loginAllowed(ip)?.let { return throttled(it) }
+            if (!Auth.checkPassword(password)) {
+                Auth.loginFailed(ip)
+                return error(Response.Status.UNAUTHORIZED, "Wrong password")
+            }
+            Auth.loginSucceeded(ip)
+            if (role == Role.GUEST) {
+                // the same tablet logging in again shouldn't be listed twice
+                cookieToken(session, GUEST_COOKIE)?.let { Auth.revoke(it.id) }
+            }
+            val (raw, _) = Auth.issue(role, session.headers["user-agent"] ?: "")
+            return noContent().also {
+                if (role == Role.ADMIN) {
+                    setCookie(it, ADMIN_COOKIE, raw, Auth.ADMIN_TTL_SEC)
+                } else {
+                    setCookie(it, GUEST_COOKIE, raw, GUEST_MAX_AGE_SEC)
+                }
+            }
+        }
+    }
+
+    private fun throttled(retryAfterSec: Long) = json(
+        JSONObject().put("error", "Too many tries").put("retryAfterSec", retryAfterSec),
+        Response.Status.TOO_MANY_REQUESTS
+    )
+
+    private fun logout(request: Request): Response {
+        Auth.revoke(request.auth!!.id)
+        return noContent().also { setCookie(it, ADMIN_COOKIE, "", 0) }
+    }
+
+    private fun listTokens(caller: Token): Response {
+        val array = JSONArray()
+        for (t in Auth.list()) {
+            array.put(
+                JSONObject()
+                    .put("id", t.id)
+                    .put("role", t.role.name.lowercase())
+                    .put("createdAt", t.createdAt)
+                    .put("lastSeen", t.lastSeen)
+                    .put("expiresAt", t.expiresAt ?: JSONObject.NULL)
+                    .put("label", t.label)
+                    .put("current", t.id == caller.id)
+            )
+        }
+        return json(JSONObject().put("tokens", array).put("certFingerprint", TlsCert.fingerprint()))
+    }
+
+    private fun changePassword(request: Request): Response {
+        val current = request.body?.opt("current") as? String
+        val new = request.body?.opt("new") as? String
+        if (current == null || new == null) {
+            return error(Response.Status.BAD_REQUEST, "current and new are required")
+        }
+        if (new.length < Auth.MIN_PASSWORD_LENGTH) {
+            return error(
+                Response.Status.BAD_REQUEST,
+                "The new password needs at least ${Auth.MIN_PASSWORD_LENGTH} characters"
+            )
+        }
+        val revokeGuests = request.body.optBoolean("revokeGuests")
+        val ip = request.session.remoteIpAddress
+        synchronized(Auth.loginLock) {
+            Auth.loginAllowed(ip)?.let { return throttled(it) }
+            if (!Auth.changePassword(current, new, revokeGuests)) {
+                Auth.loginFailed(ip)
+                return error(Response.Status.UNAUTHORIZED, "Wrong password")
+            }
+            Auth.loginSucceeded(ip)
+        }
+        return noContent()
     }
 
     private fun notFound() =
@@ -99,30 +313,42 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         override fun getRequestStatus() = 504
     }
 
-    private fun photo(method: Method, id: String, thumb: Boolean): Response {
+    private fun photo(id: String): Response = withPhoto(id) { photo ->
+        val (stream, length) = SessionPhotos.open(context, photo)
+        image(
+            if (length >= 0) {
+                newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
+            } else {
+                newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
+            }
+        )
+    }
+
+    private fun thumbnail(id: String): Response = withPhoto(id) { photo ->
+        val jpeg = SessionPhotos.thumbnail(context, photo)
+        image(newFixedLengthResponse(
+            Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong()
+        ))
+    }
+
+    private fun deletePhoto(id: String): Response = withPhoto(id) { photo ->
+        try {
+            SessionPhotos.delete(context, photo)
+            noContent()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Not allowed to delete ${photo.id}", e)
+            error(
+                Response.Status.CONFLICT,
+                "Can't delete this photo from here. Delete it in the phone's gallery."
+            )
+        }
+    }
+
+    private fun withPhoto(id: String, block: (SessionPhoto) -> Response): Response {
         if (!PhotoboothSession.PHOTO_ID_REGEX.matches(id)) return notFound()
         val photo = PhotoboothSession.find(id) ?: return notFound()
         return try {
-            when {
-                method == Method.GET && thumb -> {
-                    val jpeg = SessionPhotos.thumbnail(context, photo)
-                    image(newFixedLengthResponse(
-                        Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong()
-                    ))
-                }
-                method == Method.GET -> {
-                    val (stream, length) = SessionPhotos.open(context, photo)
-                    image(
-                        if (length >= 0) {
-                            newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
-                        } else {
-                            newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
-                        }
-                    )
-                }
-                method == Method.DELETE && !thumb -> delete(photo)
-                else -> methodNotAllowed()
-            }
+            block(photo)
         } catch (e: FileNotFoundException) {
             // deleted outside the app, so drop it from the strip too
             PhotoboothSession.remove(id)
@@ -134,31 +360,26 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     private fun image(response: Response) =
         response.apply { addHeader("Cache-Control", "private, max-age=86400") }
 
-    private fun delete(photo: SessionPhoto): Response = try {
-        SessionPhotos.delete(context, photo)
-        // not a text type, or NanoHTTPD would gzip a body onto the 204
-        newFixedLengthResponse(
-            Response.Status.NO_CONTENT, "application/octet-stream", ByteArray(0).inputStream(), 0
-        )
-    } catch (e: SecurityException) {
-        Log.w(TAG, "Not allowed to delete ${photo.id}", e)
-        error(
-            Response.Status.CONFLICT,
-            "Can't delete this photo from here. Delete it in the phone's gallery."
-        )
-    }
+    // not a text type, or NanoHTTPD would gzip a body onto the 204
+    private fun noContent() = newFixedLengthResponse(
+        Response.Status.NO_CONTENT, "application/octet-stream", ByteArray(0).inputStream(), 0
+    )
 
     private fun asset(path: String, mime: String): Response {
         val bytes = context.assets.open(path).use { it.readBytes() }
         return newFixedLengthResponse(Response.Status.OK, mime, bytes.inputStream(), bytes.size.toLong())
     }
 
-    private fun stream(session: IHTTPSession): Response {
+    private fun stream(request: Request): Response {
+        val session = request.session
+        val authId = request.auth!!.id
         // validated because it's echoed back in /api/status
         val id = session.parameters["viewer"]?.firstOrNull()
             ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) }
             ?: "anonymous"
-        val token = FrameBus.connect(id) // ends any previous viewer
+        val token = FrameBus.connect(id, authId) // ends any previous viewer
+        // revoked between the auth check and connect()
+        if (!Auth.exists(authId)) FrameBus.disconnectAuth(authId)
         return try {
             newChunkedResponse(
                 Response.Status.OK, "multipart/x-mixed-replace; boundary=frame", MjpegInputStream(token)
@@ -188,10 +409,11 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return if (tenths == Int.MIN_VALUE) null else tenths / 10.0
     }
 
-    private fun status(): Response {
+    private fun status(role: Role): Response {
         val bm = context.getSystemService(BatteryManager::class.java)
         val json = JSONObject().apply {
             put("app", "Janky Photobooth")
+            put("role", role.name.lowercase())
             put("version", BuildConfig.VERSION_NAME)
             put("uptimeSec", (SystemClock.elapsedRealtime() - startedAt) / 1000)
             put("ip", NetworkInfo.lanIpv4() ?: JSONObject.NULL)

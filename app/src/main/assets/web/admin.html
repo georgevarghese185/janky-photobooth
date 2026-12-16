@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janky Photobooth: admin</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="page">
+<h1>Janky Photobooth: admin</h1>
+<nav>
+  <a href="/">Controller</a>
+  <a href="/status.html">Status page</a>
+  <button id="logout">Log out</button>
+</nav>
+<p id="message" class="error" role="alert"></p>
+
+<h2>Devices</h2>
+<table>
+  <thead><tr><th>Role</th><th>Device</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead>
+  <tbody id="devices"></tbody>
+</table>
+<p><button id="signOutAll">Sign out all tablets</button></p>
+
+<h2>Password</h2>
+<form id="passwordForm">
+  <input id="current" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
+  <input id="new" type="password" autocomplete="new-password" placeholder="New password" aria-label="New password" minlength="6" required>
+  <input id="repeat" type="password" autocomplete="new-password" placeholder="Repeat new password" aria-label="Repeat new password" required>
+  <label><input id="revokeGuests" type="checkbox"> Also sign out all tablets</label>
+  <button>Change password</button>
+  <p id="passwordResult" role="status"></p>
+</form>
+
+<h2>Certificate</h2>
+<p>SHA-256 fingerprint. It should match what the browser shows for this site.</p>
+<p><code id="fingerprint"></code></p>
+<script src="/admin.js"></script>
+</body>
+</html>

@@ -248,4 +248,15 @@
     <string name="photobooth_notification_channel">Photobooth server</string>
     <string name="photobooth_notification_title">Photobooth server running</string>
     <string name="photobooth_notification_stop">Stop</string>
+    <string name="photobooth_set_password_title">Set admin password</string>
+    <string name="photobooth_set_password_message">Used by the tablet and the admin page. Not stored on the phone; only a hash is.</string>
+    <string name="photobooth_password_hint">Password</string>
+    <string name="photobooth_password_repeat_hint">Repeat password</string>
+    <string name="photobooth_password_too_short">Use at least %d characters</string>
+    <string name="photobooth_password_mismatch">The passwords don\'t match</string>
+    <string name="photobooth_save">Save</string>
+    <string name="photobooth_reset_password">Reset admin password</string>
+    <string name="photobooth_reset_password_message">Signs out the tablet and admin. You\'ll set a new password next.</string>
+    <string name="photobooth_reset">Reset</string>
+    <string name="photobooth_cert_fingerprint">Certificate SHA-256 starts %s</string>
 </resources>

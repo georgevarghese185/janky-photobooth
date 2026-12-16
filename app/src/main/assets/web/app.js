@@ -1,7 +1,6 @@
 const $ = id => document.getElementById(id);
 const live = $('live');
-// not crypto.randomUUID(): it's missing on plain-HTTP pages
-const myId = Math.random().toString(36).slice(2, 12);
+const myId = crypto.randomUUID();
 let takenOver = false;
 let seenSelf = false;
 
@@ -21,6 +20,8 @@ live.onerror = () => {
   setTimeout(() => { if (!takenOver) connect(); }, 2000);
 };
 
+const toLogin = () => location.replace('/login?next=/');
+
 function showBanner(text) {
   $('banner').textContent = text || '';
   $('banner').hidden = !text;
@@ -29,6 +30,7 @@ function showBanner(text) {
 async function poll() {
   try {
     const r = await fetch('/api/status', {cache: 'no-store'});
+    if (r.status === 401) return toLogin(); // signed out: stop polling
     if (!r.ok) throw new Error(r.status);
     const s = await r.json();
     const st = s.stream;
@@ -76,6 +78,10 @@ async function send(method, url, fallback) {
   try {
     const r = await fetch(url, {method});
     if (r.ok) return true;
+    if (r.status === 401) {
+      toLogin();
+      return false;
+    }
     const body = await r.json().catch(() => null);
     toast((body && body.error) || r.statusText || fallback);
   } catch (e) {

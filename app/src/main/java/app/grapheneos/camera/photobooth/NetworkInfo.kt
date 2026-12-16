@@ -36,6 +36,6 @@ object NetworkInfo {
             ?.second
     }
 
-    /** "http://<ip>:<port>/", or null when there is no LAN IP. */
-    fun serverUrl(port: Int): String? = lanIpv4()?.let { "http://$it:$port/" }
+    /** "https://<ip>:<port>/", or null when there is no LAN IP. */
+    fun serverUrl(port: Int): String? = lanIpv4()?.let { "https://$it:$port/" }
 }

@@ -39,3 +39,15 @@ button:disabled { opacity: 0.4; }
 #viewer div { display: flex; gap: 24px; }
 #delete { background: #a1122a; }
 #toast { left: 50%; bottom: 284px; transform: translateX(-50%); z-index: 2; width: max-content; max-width: 80vw; font-size: 24px; background: rgba(176, 0, 32, 0.95); }
+
+/* login and admin: ordinary scrolling pages */
+body.page { overflow: auto; background: #111; padding: 24px; box-sizing: border-box; }
+.page a { color: #9cf; }
+.page input:not([type=checkbox]) { font-size: 20px; padding: 10px; border-radius: 8px; border: 1px solid #888; background: #222; color: #eee; }
+.page form { display: flex; flex-direction: column; gap: 12px; max-width: 360px; }
+.page nav { display: flex; gap: 24px; align-items: center; }
+.page table { border-collapse: collapse; }
+.page th, .page td { text-align: left; padding: 8px 20px 8px 0; }
+.page code { word-break: break-all; }
+.error { color: #ff6b7a; }
+#message:empty, #error:empty { display: none; }
