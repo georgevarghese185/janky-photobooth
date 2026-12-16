@@ -15,6 +15,31 @@
 </nav>
 <p id="message" class="error" role="alert"></p>
 
+<h2>Google Drive</h2>
+<div id="drive" hidden>
+  <p id="driveError" class="error" role="alert"></p>
+
+  <form id="driveForm" hidden>
+    <p>In the Google Cloud console: enable the Drive API, publish the OAuth app to “Production”, and create a client of type “TVs and Limited Input devices”.</p>
+    <input id="clientId" autocomplete="off" spellcheck="false" placeholder="Client ID" aria-label="Client ID" required>
+    <input id="clientSecret" type="password" autocomplete="off" placeholder="Client secret" aria-label="Client secret">
+    <button id="connect">Connect Google Drive</button>
+  </form>
+
+  <div id="drivePending" hidden>
+    <p>On any device, open <a id="verificationUrl" target="_blank" rel="noopener noreferrer"></a> and enter this code:</p>
+    <p id="userCode"></p>
+    <p>Waiting for approval, <span id="expiresIn"></span> left.</p>
+    <p><button id="cancelConnect">Cancel</button></p>
+  </div>
+
+  <div id="driveConnected" hidden>
+    <p>Connected as <strong id="driveEmail"></strong></p>
+    <p id="driveFolder"></p>
+    <p><button id="checkFolder">Check folder</button> <button id="disconnect">Disconnect</button></p>
+  </div>
+</div>
+
 <h2>Devices</h2>
 <table>
   <thead><tr><th>Role</th><th>Device</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead>

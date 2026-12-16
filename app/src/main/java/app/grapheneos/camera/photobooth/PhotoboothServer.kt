@@ -91,6 +91,11 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         },
         post("/api/admin/password", Role.ADMIN, ::changePassword),
         post("/api/logout", Role.ADMIN, ::logout),
+        get("/api/admin/drive", Role.ADMIN) { json(Drive.toJson()) },
+        post("/api/admin/drive/connect", Role.ADMIN, ::connectDrive),
+        post("/api/admin/drive/cancel", Role.ADMIN) { Drive.cancel(); json(Drive.toJson()) },
+        post("/api/admin/drive/folder", Role.ADMIN) { drive { Drive.finishSetup() } },
+        delete("/api/admin/drive", Role.ADMIN) { drive { Drive.disconnect() } },
     )
 
     override fun serve(session: IHTTPSession): Response {
@@ -277,6 +282,22 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             Auth.loginSucceeded(ip)
         }
         return noContent()
+    }
+
+    private fun connectDrive(request: Request): Response = drive {
+        Drive.connect(
+            request.body?.optString("clientId") ?: "",
+            request.body?.optString("clientSecret") ?: "",
+        )
+    }
+
+    /** Runs a Drive action and answers with the resulting state. */
+    private fun drive(action: () -> Unit): Response = try {
+        action()
+        json(Drive.toJson())
+    } catch (e: DriveException) {
+        // not 401, which the admin page takes to mean it's logged out
+        error(Response.Status.CONFLICT, e.message ?: "Google Drive failed")
     }
 
     private fun notFound() =

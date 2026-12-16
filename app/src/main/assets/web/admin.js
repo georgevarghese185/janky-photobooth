@@ -91,9 +91,80 @@ $('passwordForm').onsubmit = async e => {
   }
 };
 
+let driveTimer;
+let driveRequest = 0; // an older reply must not overwrite a newer one
+
+function showDrive(d) {
+  $('drive').hidden = false;
+  $('driveError').textContent = d.error || '';
+  $('driveForm').hidden = d.state !== 'disconnected';
+  $('drivePending').hidden = d.state !== 'pending';
+  $('driveConnected').hidden = d.state !== 'connected';
+  // don't overwrite what's being typed
+  if (!$('clientId').value) $('clientId').value = d.clientId;
+  $('clientSecret').placeholder = d.hasSecret ? 'Client secret (saved)' : 'Client secret';
+  if (d.state === 'pending') {
+    $('verificationUrl').href = $('verificationUrl').textContent = d.verificationUrl;
+    $('userCode').textContent = d.userCode;
+    const left = Math.max(0, d.expiresInSec);
+    $('expiresIn').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  }
+  if (d.state === 'connected') {
+    $('driveEmail').textContent = d.email || 'unknown account';
+    if (d.folderUrl) {
+      const link = document.createElement('a');
+      link.href = d.folderUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = d.folderName;
+      $('driveFolder').replaceChildren('Folder: ', link);
+    } else {
+      $('driveFolder').textContent = 'No folder yet. Press “Check folder” to create it.';
+    }
+  }
+}
+
+/** Runs one Drive request, shows the result, and polls while a sign-in is waiting. */
+async function drive(method = 'GET', path = '', data) {
+  const request = ++driveRequest;
+  clearTimeout(driveTimer);
+  const r = await call(method, '/api/admin/drive' + path, data);
+  if (request !== driveRequest) return;
+  // after a failed action, reload the state but keep the message
+  if (!r && method !== 'GET') return drive();
+  if (r) showDrive(await r.json());
+  // the folder is made just after the sign-in, so look again soon if it isn't there yet
+  const pending = !$('drivePending').hidden ||
+    !$('driveConnected').hidden && !$('driveFolder').querySelector('a');
+  driveTimer = setTimeout(drive, pending ? 3000 : 10000);
+}
+
+async function driveAction(button, method, path, data) {
+  $('message').textContent = '';
+  button.disabled = true;
+  await drive(method, path, data);
+  button.disabled = false;
+}
+
+$('driveForm').onsubmit = async e => {
+  e.preventDefault();
+  await driveAction($('connect'), 'POST', '/connect', {
+    clientId: $('clientId').value.trim(),
+    clientSecret: $('clientSecret').value.trim(),
+  });
+  $('clientSecret').value = '';
+  $('driveForm').scrollIntoView({block: 'nearest'});
+};
+$('cancelConnect').onclick = () => driveAction($('cancelConnect'), 'POST', '/cancel');
+$('checkFolder').onclick = () => driveAction($('checkFolder'), 'POST', '/folder');
+$('disconnect').onclick = () => {
+  if (confirm('Disconnect Google Drive?')) driveAction($('disconnect'), 'DELETE', '');
+};
+
 $('logout').onclick = async () => {
   if (await call('POST', '/api/logout')) toLogin();
 };
 
 refresh();
+drive();
 setInterval(refresh, 10000);

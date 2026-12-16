@@ -51,8 +51,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 ## Google Drive auth (admin page)
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
 - Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.
-- The refresh token is stored on the phone.
+- The OAuth client ID and secret ("TVs and Limited Input devices" client) are entered once on the admin page and stored on the phone. They are never committed to the repo.
+- The refresh token is stored in plain SharedPreferences (already excluded from backups). No extra encryption and no automatic expiry: "Disconnect" on the admin page revokes it, or revoke it from the Google account.
 - The OAuth app in Google Cloud must be published to "Production" (tokens in "Testing" mode expire after 7 days).
+- One-time Google Cloud setup: create a project, enable the **Google Drive API**, configure the OAuth consent screen and publish it, then create the client.
+- Sign-in finishes on the phone even if the admin page is closed. A restart of the app before approval means starting again.
+- A `Photobooth` folder the app made earlier is reused; a missing or trashed one is recreated ("Check folder").
 
 ## Build
 - Change `applicationId` to `com.georgevm.janky_photobooth` (Android IDs can't contain hyphens).

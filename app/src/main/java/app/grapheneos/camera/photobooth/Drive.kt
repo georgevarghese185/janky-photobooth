@@ -1,0 +1,386 @@
+package app.grapheneos.camera.photobooth
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** The message is shown on the admin page. */
+class DriveException(message: String) : Exception(message)
+
+/**
+ * The connection to Google Drive: the OAuth device code flow, the tokens and the root folder.
+ * Methods that talk to Google block, so keep them off the main thread.
+ */
+object Drive {
+    private const val TAG = "Drive"
+    private const val PREFS = "photobooth_drive" // sharedpref, so excluded from backups
+    private const val KEY_CLIENT_ID = "client_id"
+    private const val KEY_CLIENT_SECRET = "client_secret"
+    private const val KEY_REFRESH_TOKEN = "refresh_token"
+    private const val KEY_EMAIL = "email"
+    private const val KEY_FOLDER_ID = "folder_id"
+
+    private const val DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code"
+    private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
+    private const val REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+    private const val API = "https://www.googleapis.com/drive/v3"
+    private const val SCOPE = "https://www.googleapis.com/auth/drive.file"
+    private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+    private const val FOLDER_MIME = "application/vnd.google-apps.folder"
+    private const val FOLDER_NAME = "Photobooth"
+
+    private class Pending(
+        val deviceCode: String,
+        val userCode: String,
+        val verificationUrl: String,
+        val expiresAt: Long, // elapsedRealtime
+        var intervalSec: Long,
+    )
+
+    private var prefs: SharedPreferences? = null
+    private var pending: Pending? = null
+    private var accessToken: String? = null
+    private var accessExpiresAt = 0L
+    private var lastError: String? = null
+
+    /** Bumped on connect, cancel and disconnect, so work that started before is thrown away. */
+    private var generation = 0
+
+    private val folderLock = Any()
+    private val poller = Executors.newSingleThreadScheduledExecutor()
+
+    @Synchronized
+    fun init(context: Context) {
+        if (prefs != null) return
+        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
+
+    private fun prefs() = prefs!!
+
+    private fun saved(key: String): String? = prefs().getString(key, null)
+
+    @Synchronized
+    fun isConnected(): Boolean = saved(KEY_REFRESH_TOKEN) != null
+
+    /** What the admin page shows. Never includes a secret or token. */
+    @Synchronized
+    fun toJson(): JSONObject {
+        expirePending()
+        val p = pending
+        val folderId = saved(KEY_FOLDER_ID)
+        val state = when {
+            p != null -> "pending"
+            isConnected() -> "connected"
+            else -> "disconnected"
+        }
+        return JSONObject()
+            .put("state", state)
+            .put("clientId", saved(KEY_CLIENT_ID) ?: "")
+            .put("hasSecret", saved(KEY_CLIENT_SECRET) != null)
+            .put("email", saved(KEY_EMAIL) ?: JSONObject.NULL)
+            .put("folderName", FOLDER_NAME)
+            .put(
+                "folderUrl",
+                folderId?.let { "https://drive.google.com/drive/folders/$it" } ?: JSONObject.NULL
+            )
+            .put("userCode", p?.userCode ?: JSONObject.NULL)
+            .put("verificationUrl", p?.verificationUrl ?: JSONObject.NULL)
+            .put(
+                "expiresInSec",
+                p?.let { (it.expiresAt - SystemClock.elapsedRealtime()) / 1000 } ?: JSONObject.NULL
+            )
+            .put("error", lastError ?: JSONObject.NULL)
+    }
+
+    // ---- connecting ----
+
+    /** Asks Google for a user code. A blank value means "use the saved one". */
+    fun connect(clientId: String, clientSecret: String) {
+        val id: String
+        val secret: String
+        val started: Int
+        synchronized(this) {
+            if (isConnected()) throw DriveException("Disconnect first")
+            id = clientId.ifBlank { saved(KEY_CLIENT_ID) ?: "" }.trim()
+            // a saved secret belongs to the saved client ID, not to a new one
+            secret = clientSecret.trim().ifEmpty {
+                saved(KEY_CLIENT_SECRET)?.takeIf { id == saved(KEY_CLIENT_ID) } ?: ""
+            }
+            if (id.isEmpty() || secret.isEmpty()) {
+                throw DriveException("Enter the client ID and client secret")
+            }
+            prefs().edit().putString(KEY_CLIENT_ID, id).putString(KEY_CLIENT_SECRET, secret).apply()
+            pending = null
+            lastError = null
+            started = ++generation
+        }
+        val r = try {
+            GoogleHttp.postForm(DEVICE_CODE_URL, mapOf("client_id" to id, "scope" to SCOPE))
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not reach Google", e)
+            throw DriveException("Could not reach Google. Is the phone online?")
+        }
+        if (!r.ok) throw DriveException("Google refused: ${r.errorMessage()}")
+        val deviceCode = r.json.optString("device_code")
+        val userCode = r.json.optString("user_code")
+        if (deviceCode.isEmpty() || userCode.isEmpty()) {
+            throw DriveException("Unexpected reply from Google")
+        }
+        synchronized(this) {
+            if (started != generation) return
+            val p = Pending(
+                deviceCode = deviceCode,
+                userCode = userCode,
+                verificationUrl = r.json.optString("verification_url")
+                    .ifEmpty { "https://www.google.com/device" },
+                expiresAt = SystemClock.elapsedRealtime() + r.json.optLong("expires_in", 1800) * 1000,
+                intervalSec = r.json.optLong("interval", 5).coerceAtLeast(1),
+            )
+            pending = p
+            schedulePoll(started, p.intervalSec)
+        }
+    }
+
+    @Synchronized
+    fun cancel() {
+        generation++
+        pending = null
+        lastError = null
+    }
+
+    private fun schedulePoll(started: Int, delaySec: Long) {
+        poller.schedule({
+            try {
+                poll(started)
+            } catch (e: Exception) {
+                Log.w(TAG, "Sign-in poll failed", e)
+                fail(started, "Sign-in failed, try again")
+            }
+        }, delaySec, TimeUnit.SECONDS)
+    }
+
+    @Synchronized
+    private fun fail(started: Int, message: String) {
+        if (started != generation) return
+        pending = null
+        lastError = message
+    }
+
+    @Synchronized
+    private fun expirePending() {
+        val p = pending ?: return
+        if (SystemClock.elapsedRealtime() >= p.expiresAt) {
+            fail(generation, "The code expired, try again")
+        }
+    }
+
+    private fun poll(started: Int) {
+        val p: Pending
+        val fields: Map<String, String>
+        synchronized(this) {
+            expirePending()
+            if (started != generation) return
+            p = pending ?: return
+            fields = mapOf(
+                "client_id" to saved(KEY_CLIENT_ID)!!,
+                "client_secret" to saved(KEY_CLIENT_SECRET)!!,
+                "device_code" to p.deviceCode,
+                "grant_type" to DEVICE_GRANT,
+            )
+        }
+        val r = try {
+            GoogleHttp.postForm(TOKEN_URL, fields)
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not reach Google, will retry", e)
+            schedulePoll(started, p.intervalSec)
+            return
+        }
+        if (!r.ok) {
+            when {
+                r.oauthError == "authorization_pending" -> schedulePoll(started, p.intervalSec)
+                r.oauthError == "slow_down" -> {
+                    p.intervalSec += 5
+                    schedulePoll(started, p.intervalSec)
+                }
+                r.code >= 500 -> schedulePoll(started, p.intervalSec)
+                r.oauthError == "access_denied" -> fail(started, "Access was denied")
+                r.oauthError == "expired_token" -> fail(started, "The code expired, try again")
+                else -> fail(started, "Google refused: ${r.errorMessage()}")
+            }
+            return
+        }
+        val refresh = r.json.optString("refresh_token")
+        if (refresh.isEmpty()) {
+            fail(started, "Google sent no refresh token")
+            return
+        }
+        synchronized(this) {
+            if (started != generation) return
+            // durable: losing it means signing in again
+            prefs().edit().putString(KEY_REFRESH_TOKEN, refresh).commit()
+            rememberAccessToken(r.json)
+            pending = null
+        }
+        // the connection stands even if these fail: the admin page offers a retry
+        try {
+            finishSetup()
+        } catch (e: DriveException) {
+            synchronized(this) { if (started == generation) lastError = e.message }
+        }
+    }
+
+    /** Looks up the account and makes sure the root folder exists. */
+    fun finishSetup() {
+        val started = synchronized(this) {
+            lastError = null
+            generation
+        }
+        val r = driveCall { GoogleHttp.get("$API/about?fields=user(emailAddress)", it) }
+        val email = r.json.optJSONObject("user")?.optString("emailAddress") ?: ""
+        synchronized(this) {
+            if (started != generation) return
+            if (email.isNotEmpty()) prefs().edit().putString(KEY_EMAIL, email).apply()
+        }
+        rootFolderId()
+    }
+
+    /** Revokes the token at Google (best effort) and forgets it. The client ID and secret stay. */
+    fun disconnect() {
+        val token: String?
+        synchronized(this) {
+            token = saved(KEY_REFRESH_TOKEN)
+            forgetTokens()
+            lastError = null
+        }
+        if (token == null) return
+        val revoked = try {
+            GoogleHttp.postForm(REVOKE_URL, mapOf("token" to token)).ok
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not revoke the token", e)
+            false
+        }
+        if (!revoked) {
+            synchronized(this) {
+                lastError = "Disconnected here, but Google wasn’t told. " +
+                    "Remove the access at myaccount.google.com/permissions."
+            }
+        }
+    }
+
+    @Synchronized
+    private fun forgetTokens() {
+        generation++
+        pending = null
+        accessToken = null
+        prefs().edit()
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_EMAIL)
+            .remove(KEY_FOLDER_ID)
+            .commit()
+    }
+
+    // ---- using the connection ----
+
+    @Synchronized
+    private fun rememberAccessToken(json: JSONObject) {
+        accessToken = json.optString("access_token").ifEmpty { null }
+        // renewed a minute early
+        accessExpiresAt =
+            SystemClock.elapsedRealtime() + (json.optLong("expires_in", 3600) - 60) * 1000
+    }
+
+    /** A valid access token, refreshed if needed. */
+    private fun accessToken(): String {
+        val fields: Map<String, String>
+        val started: Int
+        synchronized(this) {
+            accessToken?.takeIf { SystemClock.elapsedRealtime() < accessExpiresAt }
+                ?.let { return it }
+            fields = mapOf(
+                "client_id" to (saved(KEY_CLIENT_ID) ?: ""),
+                "client_secret" to (saved(KEY_CLIENT_SECRET) ?: ""),
+                "refresh_token" to (saved(KEY_REFRESH_TOKEN)
+                    ?: throw DriveException("Google Drive isn’t connected")),
+                "grant_type" to "refresh_token",
+            )
+            started = generation
+        }
+        val r = GoogleHttp.postForm(TOKEN_URL, fields)
+        synchronized(this) {
+            if (started != generation) throw DriveException("The connection changed, try again")
+            if (r.oauthError == "invalid_grant") {
+                // revoked from the Google account, or expired
+                forgetTokens()
+                lastError = "Google ended the connection. Connect again."
+                throw DriveException(lastError!!)
+            }
+            if (!r.ok) throw DriveException("Google refused: ${r.errorMessage()}")
+            rememberAccessToken(r.json)
+            return accessToken ?: throw DriveException("Unexpected reply from Google")
+        }
+    }
+
+    /**
+     * Runs [call] with an access token, once more with a fresh one if Google rejects it.
+     * A 404 is returned to the caller; any other failure throws.
+     */
+    private fun driveCall(call: (String) -> GoogleResponse): GoogleResponse {
+        val r = try {
+            val first = call(accessToken())
+            if (first.code == 401) {
+                synchronized(this) { accessToken = null }
+                call(accessToken())
+            } else {
+                first
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not reach Google", e)
+            throw DriveException("Could not reach Google. Is the phone online?")
+        }
+        if (!r.ok && r.code != 404) throw DriveException("Google Drive: ${r.errorMessage()}")
+        return r
+    }
+
+    /**
+     * The id of the root folder, which is created if it's missing or in the trash.
+     * The drive.file scope only shows folders this app made, so a same-named one isn't picked up.
+     */
+    fun rootFolderId(): String = synchronized(folderLock) {
+        val started = synchronized(this) { generation }
+        val id = existingFolder(synchronized(this) { saved(KEY_FOLDER_ID) })
+            ?: findFolder()
+            ?: createFolder()
+        synchronized(this) {
+            if (started != generation) throw DriveException("The connection changed, try again")
+            prefs().edit().putString(KEY_FOLDER_ID, id).apply()
+        }
+        id
+    }
+
+    private fun existingFolder(id: String?): String? {
+        if (id == null) return null
+        val r = driveCall { GoogleHttp.get("$API/files/${GoogleHttp.encode(id)}?fields=trashed", it) }
+        return id.takeIf { r.ok && !r.json.optBoolean("trashed") }
+    }
+
+    private fun findFolder(): String? {
+        val q = "name = '$FOLDER_NAME' and mimeType = '$FOLDER_MIME' " +
+            "and 'root' in parents and trashed = false"
+        val url = "$API/files?q=${GoogleHttp.encode(q)}&orderBy=createdTime&fields=files(id)"
+        val r = driveCall { GoogleHttp.get(url, it) }
+        return r.json.optJSONArray("files")?.optJSONObject(0)?.optString("id")?.ifEmpty { null }
+    }
+
+    private fun createFolder(): String {
+        val metadata = JSONObject().put("name", FOLDER_NAME).put("mimeType", FOLDER_MIME)
+        val r = driveCall { GoogleHttp.postJson("$API/files?fields=id", it, metadata) }
+        return r.json.optString("id").ifEmpty {
+            throw DriveException("Google Drive: ${r.errorMessage()}")
+        }
+    }
+}

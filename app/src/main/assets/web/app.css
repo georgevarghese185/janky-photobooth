@@ -49,5 +49,6 @@ body.page { overflow: auto; background: #111; padding: 24px; box-sizing: border-
 .page table { border-collapse: collapse; }
 .page th, .page td { text-align: left; padding: 8px 20px 8px 0; }
 .page code { word-break: break-all; }
+#userCode { font-family: monospace; font-size: 48px; letter-spacing: 4px; user-select: all; }
 .error { color: #ff6b7a; }
-#message:empty, #error:empty { display: none; }
+#message:empty, #error:empty, #driveError:empty { display: none; }

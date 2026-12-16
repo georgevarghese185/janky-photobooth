@@ -44,6 +44,7 @@ Detailed steps: [docs/archive/phase-4-implementation.md](docs/archive/phase-4-im
 - **Verify:** accept the browser warning; log in; check guest can't open admin.
 
 ### 5. Google Drive connect
+Implementation notes: [docs/archive/phase-5-implementation.md](docs/archive/phase-5-implementation.md).
 - Admin page: OAuth device code flow (show code + google.com/device link), store refresh token, show the connected account.
 - Create the `Photobooth` root folder (`drive.file` scope).
 - **Verify:** connect from the admin page; the folder appears in your Drive.

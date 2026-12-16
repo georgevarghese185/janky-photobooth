@@ -56,6 +56,7 @@ class PhotoboothService : Service() {
         // before the server starts, and before any capture can happen
         PhotoboothSession.init(applicationContext)
         Auth.init(applicationContext)
+        Drive.init(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
