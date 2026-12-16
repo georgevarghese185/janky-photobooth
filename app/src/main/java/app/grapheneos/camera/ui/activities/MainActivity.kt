@@ -86,6 +86,7 @@ import app.grapheneos.camera.databinding.ScanResultDialogBinding
 import app.grapheneos.camera.ktx.SystemSettingsObserver
 import app.grapheneos.camera.ktx.applyPreviewRatio
 import app.grapheneos.camera.notifier.SensorOrientationChangeNotifier
+import app.grapheneos.camera.photobooth.PhotoboothService
 import app.grapheneos.camera.ui.BottomTabLayout
 import app.grapheneos.camera.ui.CountDownTimerUI
 import app.grapheneos.camera.ui.CustomGrid
@@ -282,6 +283,17 @@ open class MainActivity : AppCompatActivity(),
 
     fun cancelFocusTimer() {
         handler.removeCallbacks(runnable)
+    }
+
+    // Janky Photobooth: lets the server's foreground notification show on Android 13+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private val restartRecordingWithAudioPermissionLauncher = registerForActivityResult(
@@ -707,6 +719,11 @@ open class MainActivity : AppCompatActivity(),
 
     override fun onResume() {
         super.onResume()
+        // Janky Photobooth: keep the LAN server up while the camera UI is in use
+        if (javaClass == MainActivity::class.java) {
+            PhotoboothService.cameraInForeground = true
+            PhotoboothService.start(this)
+        }
         resumeOrientationSensor()
         // Check camera permission again if the user switches back to the app (maybe
         // after enabling/disabling the camera permission in Settings)
@@ -746,6 +763,7 @@ open class MainActivity : AppCompatActivity(),
 
     override fun onPause() {
         super.onPause()
+        if (javaClass == MainActivity::class.java) PhotoboothService.cameraInForeground = false // Janky Photobooth
 
         // Leaving a mode switch waiting on an animation that will never finish would strand the
         // strip on a mode the camera never entered.

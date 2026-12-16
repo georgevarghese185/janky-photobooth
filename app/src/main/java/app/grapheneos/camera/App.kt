@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.annotation.RequiresPermission
 import androidx.appcompat.app.AppCompatActivity
 import app.grapheneos.camera.capturer.deleteStalePendingRecordings
+import app.grapheneos.camera.photobooth.PhotoboothService
 import app.grapheneos.camera.ui.activities.MainActivity
 import com.google.android.material.color.DynamicColors
 import java.util.concurrent.TimeUnit
@@ -62,6 +63,8 @@ class App : Application() {
         override fun onTick(milliLeft: Long) {}
 
         override fun onFinish() {
+            // Janky Photobooth: an unattended booth must not sleep while the server is up
+            if (PhotoboothService.isRunning) return
             activity?.enableAutoSleep()
         }
     }

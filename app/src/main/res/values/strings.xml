@@ -237,4 +237,14 @@
 
     <string name="wait_for_focus_lock">Wait for Focus Lock</string>
     <string name="invalid_photo_quality_value">Invalid value set for photo quality</string>
+
+    <!-- Janky Photobooth -->
+    <string name="photobooth">Photobooth</string>
+    <string name="photobooth_show_qr">Show tablet QR</string>
+    <string name="photobooth_qr_title">Scan with the tablet</string>
+    <string name="photobooth_no_network">Not connected to Wi-Fi. Connect the phone to the same Wi-Fi as the tablet.</string>
+    <string name="photobooth_server_not_running">The photobooth server isn\'t running yet. Try again in a moment.</string>
+    <string name="photobooth_notification_channel">Photobooth server</string>
+    <string name="photobooth_notification_title">Photobooth server running</string>
+    <string name="photobooth_notification_stop">Stop</string>
 </resources>

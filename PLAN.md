@@ -14,6 +14,7 @@ Phased build of [PHOTOBOOTH.md](PHOTOBOOTH.md). Every phase ends with something 
 ## Phases
 
 ### 1. Rename + LAN server + QR
+Detailed steps: [docs/phase-1-implementation.md](docs/phase-1-implementation.md).
 - `applicationId` → `com.georgevm.janky_photobooth`, app name "Janky Photobooth", add `INTERNET` permission.
 - Foreground service with plain HTTP server; wake lock, Wi-Fi lock, screen on.
 - New button in the camera UI that shows the URL as a QR code (zxing is already a dep).

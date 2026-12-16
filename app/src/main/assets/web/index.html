@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janky Photobooth</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: sans-serif; }
+  body { padding: 24px; box-sizing: border-box; }
+  h1 { font-size: 40px; margin: 0 0 16px; }
+  #banner { display: none; background: #b00020; color: #fff; font-size: 32px; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+  table { border-collapse: collapse; font-size: 32px; }
+  td { padding: 10px 24px 10px 0; }
+  td:first-child { color: #9aa; }
+</style>
+</head>
+<body>
+<h1>Janky Photobooth</h1>
+<div id="banner">Phone unreachable, retrying…</div>
+<table id="t"></table>
+<script>
+  const rows = [
+    ['Version', s => s.version],
+    ['Address', s => s.ip + ':' + s.port],
+    ['Uptime', s => s.uptimeSec + ' s'],
+    ['Battery', s => s.batteryPercent + '%' + (s.charging ? ' (charging)' : '')],
+    ['Camera app in foreground', s => s.cameraInForeground ? 'yes' : 'no'],
+    ['Last update', () => new Date().toLocaleTimeString()],
+  ];
+  async function poll() {
+    try {
+      const r = await fetch('/api/status', {cache: 'no-store'});
+      if (!r.ok) throw new Error(r.status);
+      const s = await r.json();
+      document.getElementById('t').innerHTML =
+        rows.map(([k, f]) => '<tr><td>' + k + '</td><td>' + f(s) + '</td></tr>').join('');
+      document.getElementById('banner').style.display = 'none';
+    } catch (e) {
+      document.getElementById('banner').style.display = 'block';
+    }
+  }
+  poll();
+  setInterval(poll, 2000);
+</script>
+</body>
+</html>

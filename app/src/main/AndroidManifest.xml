@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -16,7 +19,8 @@
     <!--
       androidx.media3:media3-common declares this for ExoPlayer's network playback. We only pull
       media3 in transitively through camera-video, which uses media3-muxer to write MP4s locally,
-      so nothing we ship reads it and the app has no INTERNET permission to pair it with.
+      so nothing we ship reads it. The app now has INTERNET for the photobooth LAN server, but it
+      finds its IP through NetworkInterface, so it still doesn't need ACCESS_NETWORK_STATE.
     -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
 
@@ -211,6 +215,17 @@
             android:screenOrientation="nosensor"
             android:excludeFromRecents="true"
             tools:ignore="DiscouragedApi" />
+
+        <!-- Janky Photobooth: LAN HTTP server the tablet controller talks to -->
+        <service
+            android:name=".photobooth.PhotoboothService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local-network HTTP server that lets a tablet on the same Wi-Fi control the camera as a photobooth"/>
+        </service>
 
     </application>
 

@@ -1,0 +1,162 @@
+package app.grapheneos.camera.photobooth
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import app.grapheneos.camera.R
+import app.grapheneos.camera.ui.activities.MainActivity
+import java.io.IOException
+
+class PhotoboothService : Service() {
+
+    companion object {
+        private const val TAG = "PhotoboothService"
+        const val ACTION_STOP = "app.grapheneos.camera.photobooth.STOP"
+        private const val CHANNEL_ID = "photobooth_server"
+        private const val NOTIFICATION_ID = 4201
+        private const val PREFS = "photobooth"
+        private const val KEY_PORT = "server_port"
+
+        /** Set while the server is listening, null otherwise. */
+        @Volatile
+        var currentPort: Int? = null
+
+        val isRunning get() = currentPort != null
+
+        /** Written by MainActivity. */
+        @Volatile
+        var cameraInForeground = false
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, PhotoboothService::class.java))
+        }
+    }
+
+    private var server: PhotoboothServer? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.photobooth_notification_channel),
+                NotificationManager.IMPORTANCE_LOW
+            )
+        )
+        // Must happen within a few seconds of startForegroundService, so before starting the server
+        ServiceCompat.startForeground(
+            this, NOTIFICATION_ID, buildNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        )
+        if (server == null) {
+            startServer()
+            if (server == null) return START_NOT_STICKY // startServer() already called stopSelf()
+            acquireLocks()
+        }
+        ServiceCompat.startForeground(
+            this, NOTIFICATION_ID, buildNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        )
+        return START_NOT_STICKY
+    }
+
+    private fun startServer() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val saved = prefs.getInt(KEY_PORT, 0)
+        if (saved != 0) {
+            try {
+                server = PhotoboothServer(applicationContext, saved).also { it.start() }
+                currentPort = saved
+                return
+            } catch (e: IOException) {
+                Log.w(TAG, "Saved port $saved unavailable, picking a new one", e)
+            }
+        }
+        val s = PhotoboothServer(applicationContext, 0)
+        try {
+            s.start() // throws IOException only if no port at all can be bound
+        } catch (e: IOException) {
+            Log.e(TAG, "Could not start the server", e)
+            stopSelf()
+            return
+        }
+        server = s
+        currentPort = s.listeningPort
+        prefs.edit().putInt(KEY_PORT, s.listeningPort).apply()
+    }
+
+    private fun acquireLocks() {
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JankyPhotobooth:server")
+            .apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        // applicationContext: WifiManager from a service context leaks on older APIs
+        wifiLock = applicationContext.getSystemService(WifiManager::class.java)
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "JankyPhotobooth:wifi")
+            .apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+    }
+
+    private fun releaseLocks() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        wifiLock = null
+    }
+
+    private fun buildNotification(): Notification {
+        val port = currentPort
+        val text = when {
+            port == null -> "Starting…"
+            else -> NetworkInfo.serverUrl(port) ?: getString(R.string.photobooth_no_network)
+        }
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
+        val stop = PendingIntent.getService(
+            this, 1,
+            Intent(this, PhotoboothService::class.java).setAction(ACTION_STOP), flags
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_photobooth_notification)
+            .setContentTitle(getString(R.string.photobooth_notification_title))
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.photobooth_notification_stop), stop)
+            .build()
+    }
+
+    override fun onDestroy() {
+        server?.stop()
+        server = null
+        currentPort = null
+        releaseLocks()
+        super.onDestroy()
+    }
+}
