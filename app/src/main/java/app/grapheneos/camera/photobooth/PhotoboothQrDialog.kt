@@ -1,8 +1,11 @@
 package app.grapheneos.camera.photobooth
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -17,6 +20,12 @@ import com.google.zxing.qrcode.QRCodeWriter
 object PhotoboothQrDialog {
 
     fun show(activity: Activity) {
+        if (Build.VERSION.SDK_INT >= 37 &&
+            activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            message(activity, R.string.photobooth_no_local_network_permission)
+            return
+        }
         val port = PhotoboothService.currentPort
         if (port == null) {
             message(activity, R.string.photobooth_server_not_running)

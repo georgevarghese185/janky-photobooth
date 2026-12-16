@@ -14,15 +14,16 @@ Phased build of [PHOTOBOOTH.md](PHOTOBOOTH.md). Every phase ends with something 
 ## Phases
 
 ### 1. Rename + LAN server + QR
-Detailed steps: [docs/phase-1-implementation.md](docs/phase-1-implementation.md).
-- `applicationId` → `com.georgevm.janky_photobooth`, app name "Janky Photobooth", add `INTERNET` permission.
+Detailed steps: [docs/archive/phase-1-implementation.md](docs/archive/phase-1-implementation.md).
+- `applicationId` → `com.georgevm.janky_photobooth`, app name "Janky Photobooth", add `INTERNET` and `ACCESS_LOCAL_NETWORK` (Android 17+) permissions.
 - Foreground service with plain HTTP server; wake lock, Wi-Fi lock, screen on.
 - New button in the camera UI that shows the URL as a QR code (zxing is already a dep).
 - `/` serves a placeholder page; `/api/status` returns JSON.
 - **Verify:** scan the QR with the tablet; the page loads and shows the phone's status.
 
 ### 2. Live preview (MJPEG)
-- `ImageAnalysis` → JPEG (~720p, ~15 fps) → `/stream` as `multipart/x-mixed-replace`.
+Detailed steps: [docs/archive/phase-2-implementation.md](docs/archive/phase-2-implementation.md).
+- `ImageAnalysis` → JPEG (~720p, ~15 fps) → `/stream` as `multipart/x-mixed-replace`. One viewer at a time (newest wins), bound only while it watches (10 s grace after it leaves).
 - Controller page shows the stream full-screen.
 - **Verify:** wave at the phone; check lag and phone temperature.
 

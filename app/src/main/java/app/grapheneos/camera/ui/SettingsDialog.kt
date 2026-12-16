@@ -131,8 +131,7 @@ class SettingsDialog(val mActivity: MainActivity, themedContext: Context) :
             if (mActivity.javaClass == MainActivity::class.java) View.VISIBLE else View.GONE
         binding.photoboothSetting.setOnClickListener {
             dismiss()
-            mActivity.requestNotificationPermissionIfNeeded()
-            PhotoboothQrDialog.show(mActivity)
+            mActivity.requestPhotoboothPermissions { PhotoboothQrDialog.show(mActivity) }
         }
 
         window?.setBackgroundDrawableResource(android.R.color.transparent)

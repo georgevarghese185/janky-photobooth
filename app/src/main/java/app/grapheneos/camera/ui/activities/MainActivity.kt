@@ -86,6 +86,7 @@ import app.grapheneos.camera.databinding.ScanResultDialogBinding
 import app.grapheneos.camera.ktx.SystemSettingsObserver
 import app.grapheneos.camera.ktx.applyPreviewRatio
 import app.grapheneos.camera.notifier.SensorOrientationChangeNotifier
+import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.photobooth.PhotoboothService
 import app.grapheneos.camera.ui.BottomTabLayout
 import app.grapheneos.camera.ui.CountDownTimerUI
@@ -285,14 +286,25 @@ open class MainActivity : AppCompatActivity(),
         handler.removeCallbacks(runnable)
     }
 
-    // Janky Photobooth: lets the server's foreground notification show on Android 13+
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Janky Photobooth: LAN access (Android 17+) and the server's notification (Android 13+)
+    private var onPhotoboothPermissionsResult: (() -> Unit)? = null
 
-    fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    private val photoboothPermissionLauncher =
+        registerForActivityResult(RequestMultiplePermissions()) {
+            onPhotoboothPermissionsResult?.invoke()
+            onPhotoboothPermissionsResult = null
+        }
+
+    fun requestPhotoboothPermissions(onResult: () -> Unit) {
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 37) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isEmpty()) {
+            onResult()
+        } else {
+            onPhotoboothPermissionsResult = onResult
+            photoboothPermissionLauncher.launch(wanted.toTypedArray())
         }
     }
 
@@ -723,6 +735,7 @@ open class MainActivity : AppCompatActivity(),
         if (javaClass == MainActivity::class.java) {
             PhotoboothService.cameraInForeground = true
             PhotoboothService.start(this)
+            PhotoboothPreview.attach(this)
         }
         resumeOrientationSensor()
         // Check camera permission again if the user switches back to the app (maybe
@@ -763,7 +776,10 @@ open class MainActivity : AppCompatActivity(),
 
     override fun onPause() {
         super.onPause()
-        if (javaClass == MainActivity::class.java) PhotoboothService.cameraInForeground = false // Janky Photobooth
+        if (javaClass == MainActivity::class.java) { // Janky Photobooth
+            PhotoboothService.cameraInForeground = false
+            PhotoboothPreview.detach(this)
+        }
 
         // Leaving a mode switch waiting on an animation that will never finish would strand the
         // strip on a mode the camera never entered.

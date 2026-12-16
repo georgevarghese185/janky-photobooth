@@ -57,6 +57,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import app.grapheneos.camera.analyzer.QRAnalyzer
 import app.grapheneos.camera.ktx.applyPreviewRatio
+import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.ui.activities.CaptureActivity
 import app.grapheneos.camera.ui.activities.MainActivity
 import app.grapheneos.camera.ui.activities.MoreSettings
@@ -1899,6 +1900,23 @@ class CamConfig(private val mActivity: MainActivity) {
                 useCasesList.remove(snapshotUseCase)
                 imageCapture = null
             }
+        }
+
+        // Janky Photobooth: tablet live preview, bound only while a tablet is watching
+        PhotoboothPreview.streamUseCaseForBind(
+            mActivity, currentMode, aspectRatio, lensFacing,
+            imageCapture?.targetRotation ?: rotation,
+        ) { candidate ->
+            try {
+                cameraProvider?.getCameraInfo(cameraSelector)?.isSessionConfigSupported(
+                    SessionConfig(useCases = useCasesList + candidate)
+                ) == true
+            } catch (e: IllegalArgumentException) {
+                false
+            }
+        }?.let {
+            useCasesList.add(it)
+            iAnalyzer = it // MainActivity.onOrientationChange keeps iAnalyzer's rotation current
         }
 
         try {

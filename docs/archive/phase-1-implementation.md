@@ -1,6 +1,6 @@
 # Phase 1 Implementation: Rename + LAN server + QR
 
-Step-by-step instructions for Phase 1 of [PLAN.md](../PLAN.md). Read [CLAUDE.md](../CLAUDE.md) and [PHOTOBOOTH.md](../PHOTOBOOTH.md) first.
+Step-by-step instructions for Phase 1 of [PLAN.md](../../PLAN.md). Read [CLAUDE.md](../../CLAUDE.md) and [PHOTOBOOTH.md](../../PHOTOBOOTH.md) first.
 
 **Goal:** the phone runs a plain-HTTP server in a foreground service. The camera settings panel has a "Photobooth" row that shows the server URL as a QR code. The tablet scans it and gets a placeholder page that polls `/api/status`.
 

@@ -5,42 +5,93 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Janky Photobooth</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: sans-serif; }
-  body { padding: 24px; box-sizing: border-box; }
-  h1 { font-size: 40px; margin: 0 0 16px; }
-  #banner { display: none; background: #b00020; color: #fff; font-size: 32px; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
-  table { border-collapse: collapse; font-size: 32px; }
-  td { padding: 10px 24px 10px 0; }
-  td:first-child { color: #9aa; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee; font-family: sans-serif; }
+  [hidden] { display: none !important; }
+  #live { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+  .chip { position: fixed; background: rgba(0, 0, 0, 0.45); border-radius: 6px; padding: 6px 10px; }
+  #info { top: 12px; left: 12px; font-size: 16px; opacity: 0.8; }
+  #statusLink { bottom: 12px; right: 12px; font-size: 14px; color: #9aa; }
+  button { font-size: 20px; color: #fff; background: rgba(60, 60, 60, 0.75); border: 1px solid #888; border-radius: 8px; padding: 10px 18px; }
+  #fullscreen { position: fixed; top: 12px; right: 12px; }
+  .center { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80vw; box-sizing: border-box; text-align: center; border-radius: 12px; padding: 24px; font-size: 32px; }
+  #banner { top: 75%; background: rgba(176, 0, 32, 0.92); }
+  #taken { background: rgba(30, 30, 30, 0.95); }
+  #take { font-size: 32px; padding: 20px 40px; margin-top: 20px; }
 </style>
 </head>
 <body>
-<h1>Janky Photobooth</h1>
-<div id="banner">Phone unreachable, retrying…</div>
-<table id="t"></table>
+<img id="live" alt="">
+<div id="info" class="chip">○ Connecting…</div>
+<button id="fullscreen">Fullscreen</button>
+<div id="banner" class="center" hidden></div>
+<div id="taken" class="center" hidden>
+  Another screen is showing the preview<br>
+  <button id="take">Show it here</button>
+</div>
+<a id="statusLink" class="chip" href="/status.html">status</a>
 <script>
-  const rows = [
-    ['Version', s => s.version],
-    ['Address', s => s.ip + ':' + s.port],
-    ['Uptime', s => s.uptimeSec + ' s'],
-    ['Battery', s => s.batteryPercent + '%' + (s.charging ? ' (charging)' : '')],
-    ['Camera app in foreground', s => s.cameraInForeground ? 'yes' : 'no'],
-    ['Last update', () => new Date().toLocaleTimeString()],
-  ];
+  const $ = id => document.getElementById(id);
+  const live = $('live');
+  // not crypto.randomUUID(): it's missing on plain-HTTP pages
+  const myId = Math.random().toString(36).slice(2, 12);
+  let takenOver = false;
+  let seenSelf = false;
+
+  function connect() {
+    takenOver = false;
+    seenSelf = false;
+    $('taken').hidden = true;
+    live.hidden = false;
+    live.src = '/stream?viewer=' + myId + '&t=' + Date.now();
+  }
+
+  live.onerror = () => {
+    if (takenOver) return;
+    live.hidden = true;
+    setTimeout(() => { if (!takenOver) connect(); }, 2000);
+  };
+
+  function showBanner(text) {
+    $('banner').textContent = text || '';
+    $('banner').hidden = !text;
+  }
+
   async function poll() {
     try {
       const r = await fetch('/api/status', {cache: 'no-store'});
       if (!r.ok) throw new Error(r.status);
       const s = await r.json();
-      document.getElementById('t').innerHTML =
-        rows.map(([k, f]) => '<tr><td>' + k + '</td><td>' + f(s) + '</td></tr>').join('');
-      document.getElementById('banner').style.display = 'none';
+      const st = s.stream;
+
+      if (st.viewer === myId) {
+        seenSelf = true;
+      } else if (seenSelf && st.viewer && !takenOver) {
+        // don't reconnect on our own, or two tablets would keep stealing the stream
+        takenOver = true;
+        live.removeAttribute('src');
+        live.hidden = true;
+        $('taken').hidden = false;
+      }
+
+      const streaming = !takenOver && st.bound && s.cameraInForeground;
+      $('info').textContent = (streaming ? '● LIVE ' + st.fps.toFixed(1) + ' fps' : '○ not live')
+        + ' · 🔋 ' + s.batteryPercent + '%'
+        + (s.batteryTempC === null ? '' : ' · ' + s.batteryTempC.toFixed(1) + ' °C');
+      live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
+      showBanner(!s.cameraInForeground ? 'Open the Janky Photobooth app on the phone' : st.unavailableReason);
     } catch (e) {
-      document.getElementById('banner').style.display = 'block';
+      $('info').textContent = '○ not live';
+      showBanner('Phone unreachable, retrying…');
     }
+    setTimeout(poll, 2000);
   }
+
+  $('take').onclick = connect;
+  $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
+  document.onfullscreenchange = () => { $('fullscreen').hidden = !!document.fullscreenElement; };
+
+  connect();
   poll();
-  setInterval(poll, 2000);
 </script>
 </body>
 </html>
