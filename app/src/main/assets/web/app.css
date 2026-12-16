@@ -1,0 +1,41 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee; font-family: sans-serif; }
+[hidden] { display: none !important; }
+#live { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+.chip { position: fixed; background: rgba(0, 0, 0, 0.45); border-radius: 6px; padding: 6px 10px; }
+#info { top: 12px; left: 12px; font-size: 16px; opacity: 0.8; }
+#statusLink { top: 72px; right: 12px; font-size: 14px; color: #9aa; }
+button { font-size: 20px; color: #fff; background: rgba(60, 60, 60, 0.75); border: 1px solid #888; border-radius: 8px; padding: 10px 18px; touch-action: manipulation; }
+button:disabled { opacity: 0.4; }
+#fullscreen { position: fixed; top: 12px; right: 12px; }
+.center { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80vw; box-sizing: border-box; text-align: center; border-radius: 12px; padding: 24px; font-size: 32px; }
+#banner { top: 25%; background: rgba(176, 0, 32, 0.92); }
+#taken { background: rgba(30, 30, 30, 0.95); }
+#take { font-size: 32px; padding: 20px 40px; margin-top: 20px; }
+
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 140px; box-sizing: border-box; padding: 0 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: rgba(0, 0, 0, 0.6); }
+#timer { justify-self: start; display: flex; }
+#timer button { border-radius: 0; padding: 12px 16px; }
+#timer button:first-child { border-radius: 8px 0 0 8px; }
+#timer button:last-child { border-radius: 0 8px 8px 0; }
+#timer button.selected { background: #eee; color: #000; }
+/* raised so it overlaps the top edge of the bar */
+#capture { width: 110px; height: 110px; margin-top: -60px; padding: 0; border-radius: 50%; background: #d33; border: 8px solid #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+#capture.unavailable { filter: grayscale(1); opacity: 0.6; }
+#end { justify-self: end; }
+
+#strip { position: fixed; left: 0; right: 0; bottom: 172px; display: flex; gap: 8px; padding: 0 12px; overflow-x: auto; }
+/* auto margin keeps the newest on the right and still lets the row scroll */
+#strip img:first-child { margin-left: auto; }
+#strip img { flex: none; height: 96px; min-width: 72px; border-radius: 6px; border: 2px solid #fff; background: #222; cursor: pointer; }
+
+#countdown { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 40vh; font-weight: bold; color: #fff; text-shadow: 0 0 24px #000; pointer-events: none; }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+#flash.on { animation: flash 300ms ease-out; }
+@keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
+#hold { top: 12px; left: 50%; transform: translateX(-50%); font-size: 28px; }
+
+#viewer { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; box-sizing: border-box; background: rgba(0, 0, 0, 0.92); }
+#viewer img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+#viewer div { display: flex; gap: 24px; }
+#delete { background: #a1122a; }
+#toast { left: 50%; bottom: 284px; transform: translateX(-50%); z-index: 2; width: max-content; max-width: 80vw; font-size: 24px; background: rgba(176, 0, 32, 0.95); }

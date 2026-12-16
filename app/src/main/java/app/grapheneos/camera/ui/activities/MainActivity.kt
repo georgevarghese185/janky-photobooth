@@ -88,6 +88,7 @@ import app.grapheneos.camera.ktx.applyPreviewRatio
 import app.grapheneos.camera.notifier.SensorOrientationChangeNotifier
 import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.photobooth.PhotoboothService
+import app.grapheneos.camera.photobooth.RemoteCapture
 import app.grapheneos.camera.ui.BottomTabLayout
 import app.grapheneos.camera.ui.CountDownTimerUI
 import app.grapheneos.camera.ui.CustomGrid
@@ -736,6 +737,7 @@ open class MainActivity : AppCompatActivity(),
             PhotoboothService.cameraInForeground = true
             PhotoboothService.start(this)
             PhotoboothPreview.attach(this)
+            RemoteCapture.attach(this)
         }
         resumeOrientationSensor()
         // Check camera permission again if the user switches back to the app (maybe
@@ -779,6 +781,7 @@ open class MainActivity : AppCompatActivity(),
         if (javaClass == MainActivity::class.java) { // Janky Photobooth
             PhotoboothService.cameraInForeground = false
             PhotoboothPreview.detach(this)
+            RemoteCapture.detach(this)
         }
 
         // Leaving a mode switch waiting on an animation that will never finish would strand the

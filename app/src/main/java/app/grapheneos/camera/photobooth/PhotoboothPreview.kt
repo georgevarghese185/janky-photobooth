@@ -109,7 +109,8 @@ object PhotoboothPreview {
         a.javaClass == MainActivity::class.java && a.camConfig.currentMode == CameraMode.CAMERA
 
     private fun isBusy(a: MainActivity) = try {
-        a.imageCapturer.isTakingPicture || a.cdTimer.isRunning || a.videoCapturer.isRecording
+        RemoteCapture.inFlight ||
+            a.imageCapturer.isTakingPicture || a.cdTimer.isRunning || a.videoCapturer.isRecording
     } catch (e: UninitializedPropertyAccessException) {
         true
     }

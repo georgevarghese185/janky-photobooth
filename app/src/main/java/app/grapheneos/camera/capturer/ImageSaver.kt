@@ -74,6 +74,9 @@ class ImageSaver(
     val contentResolver = appContext.contentResolver
     val mainThreadExecutor = appContext.mainExecutor
 
+    // Janky Photobooth: result of this one capture, on the main thread. Set only for remote captures.
+    var photoboothCallback: ((CapturedItem?, Exception?) -> Unit)? = null
+
     private var isCancelled = false
 
     fun cancelCaptureRequest() {
@@ -225,7 +228,10 @@ class ImageSaver(
         logDuration(startOfWriting) {"image writing (saveToMediaStore: ${saveToMediaStore()})"}
 
         val capturedItem = CapturedItem(ITEM_TYPE_IMAGE, dateString(), uri)
-        mainThreadExecutor.execute { imageCapturer.onImageSaverSuccess(capturedItem) }
+        mainThreadExecutor.execute {
+            imageCapturer.onImageSaverSuccess(capturedItem)
+            photoboothCallback?.invoke(capturedItem, null) // Janky Photobooth
+        }
         return capturedItem
     }
 
@@ -354,6 +360,7 @@ class ImageSaver(
     // implementation of ImageCapture.OnImageCapturedCallback.onError
     override fun onError(exception: ImageCaptureException) {
         mainThreadExecutor.execute {
+            photoboothCallback?.invoke(null, exception) // Janky Photobooth
             if (isCancelled) return@execute
             imageCapturer.onCaptureError(exception)
         }
@@ -362,7 +369,10 @@ class ImageSaver(
     private var skipErrorDialog = false
 
     private fun handleError(e: ImageSaverException) {
-        mainThreadExecutor.execute { imageCapturer.onImageSaverError(e, skipErrorDialog) }
+        mainThreadExecutor.execute {
+            photoboothCallback?.invoke(null, e) // Janky Photobooth
+            imageCapturer.onImageSaverError(e, skipErrorDialog)
+        }
     }
 
     companion object {

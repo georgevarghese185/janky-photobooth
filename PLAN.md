@@ -28,6 +28,7 @@ Detailed steps: [docs/archive/phase-2-implementation.md](docs/archive/phase-2-im
 - **Verify:** wave at the phone; check lag and phone temperature.
 
 ### 3. Remote capture + session gallery (local)
+Detailed steps: [docs/archive/phase-3-implementation.md](docs/archive/phase-3-implementation.md).
 - `POST /api/capture`: AF trigger, then capture through the existing save path (MediaStore).
 - Local session model on the phone: id, photo list. APIs to list, get thumbnail/full image, delete, end session.
 - Controller: capture button, 2s/3s/5s timer with countdown and beep, thumbnail strip, delete, "End session" (clears the strip for now).

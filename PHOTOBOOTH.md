@@ -31,6 +31,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
 - Thumbnail strip at the bottom with all photos in the current session; guests can delete photos or keep taking more.
 - An "End session" button.
+- Only photos taken from the tablet belong to the session. Shots taken with the phone's own shutter (operator test shots) are saved as usual but never shown in the strip or uploaded.
 
 ## Sessions & upload
 - Each session gets a Drive folder: `<root>/<session timestamp>`.

@@ -67,18 +67,19 @@ class ImageCapturer(val mActivity: MainActivity) {
     }
 
     @SuppressLint("RestrictedApi")
-    fun takePicture() {
+    // Janky Photobooth: callback for remote captures; returns whether a capture was started
+    fun takePicture(photoboothCallback: ((CapturedItem?, Exception?) -> Unit)? = null): Boolean {
         if (camConfig.camera == null) {
-            return
+            return false // Janky Photobooth
         }
 
         if (!camConfig.canTakePicture) {
             mActivity.showMessage(R.string.unsupported_taking_picture_while_recording)
-            return
+            return false // Janky Photobooth
         }
 
         if (isTakingPicture) {
-            return
+            return false // Janky Photobooth
         }
 
         val imageMetadata = ImageCapture.Metadata()
@@ -110,10 +111,12 @@ class ImageCapturer(val mActivity: MainActivity) {
             targetThumbnailHeight = preview.height,
         )
 
+        imageSaver.photoboothCallback = photoboothCallback // Janky Photobooth
         currentImageSaver = imageSaver
 
         imageCapture.takePicture(ImageSaver.imageCaptureCallbackExecutor, imageSaver)
         fadeCaptureButton()
+        return true // Janky Photobooth
     }
 
     fun cancelPendingCaptureRequest() {
