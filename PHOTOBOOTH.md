@@ -45,7 +45,9 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The QR screen tells guests to:
   - photo the QR code so they keep the link;
   - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
-- Uploads retry automatically on failure.
+- Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).
+- Photos upload at full resolution, unchanged.
+- Deleting a photo deletes its Drive file permanently (not to the trash).
 - No email collection.
 
 ## Google Drive auth (admin page)

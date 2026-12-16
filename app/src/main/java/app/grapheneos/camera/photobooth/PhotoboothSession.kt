@@ -61,6 +61,15 @@ object PhotoboothSession {
     }
 
     @Synchronized
+    fun currentId(): String = id
+
+    /** Makes the tablet reload. Upload states aren't stored here, so nothing to save. */
+    @Synchronized
+    fun uploadStatusChanged() {
+        revision++
+    }
+
+    @Synchronized
     fun find(photoId: String): SessionPhoto? = photos.find { it.id == photoId }
 
     /** Removes the entry only, not the file. */
@@ -92,7 +101,11 @@ object PhotoboothSession {
         val array = JSONArray()
         for (p in photos) {
             val o = JSONObject().put("id", p.id).put("takenAt", p.takenAt)
-            if (withUri) o.put("uri", p.uri.toString())
+            if (withUri) {
+                o.put("uri", p.uri.toString())
+            } else {
+                o.put("upload", UploadQueue.photoStatus(p.id))
+            }
             array.put(o)
         }
         return JSONObject().put("id", id).put("startedAt", startedAt).put("photos", array)

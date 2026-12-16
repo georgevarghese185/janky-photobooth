@@ -25,8 +25,18 @@ button:disabled { opacity: 0.4; }
 
 #strip { position: fixed; left: 0; right: 0; bottom: 172px; display: flex; gap: 8px; padding: 0 12px; overflow-x: auto; }
 /* auto margin keeps the newest on the right and still lets the row scroll */
-#strip img:first-child { margin-left: auto; }
-#strip img { flex: none; height: 96px; min-width: 72px; border-radius: 6px; border: 2px solid #fff; background: #222; cursor: pointer; }
+#strip .thumb:first-child { margin-left: auto; }
+#strip .thumb { flex: none; position: relative; cursor: pointer; }
+#strip .thumb img { display: block; height: 96px; min-width: 72px; border-radius: 6px; border: 2px solid #fff; background: #222; }
+/* upload state */
+.badge { position: absolute; right: 4px; bottom: 4px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; color: #fff; background: #777; pointer-events: none; }
+.badge::after { content: '↑'; }
+.thumb[data-upload="uploading"] .badge { background: #1a73e8; animation: pulse 1s ease-in-out infinite alternate; }
+.thumb[data-upload="done"] .badge { background: #188038; }
+.thumb[data-upload="done"] .badge::after { content: '✓'; }
+.thumb[data-upload="failed"] .badge { background: #d93025; }
+.thumb[data-upload="failed"] .badge::after { content: '!'; }
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
 
 #countdown { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 40vh; font-weight: bold; color: #fff; text-shadow: 0 0 24px #000; pointer-events: none; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }

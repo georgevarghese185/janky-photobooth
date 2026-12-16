@@ -150,7 +150,9 @@ object RemoteCapture {
         inFlight = false
         if (item != null) {
             try {
-                future.complete(PhotoboothSession.add(item))
+                val photo = PhotoboothSession.add(item)
+                queueUpload(photo)
+                future.complete(photo)
             } catch (e: Exception) {
                 Log.e(TAG, "Could not add the photo to the session", e)
                 future.completeExceptionally(
@@ -161,6 +163,15 @@ object RemoteCapture {
             future.completeExceptionally(
                 error as? CaptureFailure ?: CaptureFailure(500, "Capture failed: ${error?.message}")
             )
+        }
+    }
+
+    private fun queueUpload(photo: SessionPhoto) {
+        try {
+            UploadQueue.enqueueUpload(PhotoboothSession.currentId(), photo)
+        } catch (e: Exception) {
+            // the photo is saved and in the strip, so the capture still succeeded
+            Log.e(TAG, "Could not queue the upload", e)
         }
     }
 }

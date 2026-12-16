@@ -50,6 +50,7 @@ Implementation notes: [docs/archive/phase-5-implementation.md](docs/archive/phas
 - **Verify:** connect from the admin page; the folder appears in your Drive.
 
 ### 6. Upload queue
+Detailed steps: [docs/archive/phase-6-implementation.md](docs/archive/phase-6-implementation.md).
 - New session → Drive folder `<root>/<session timestamp>` (created lazily).
 - Persisted ordered queue of upload and delete ops; one worker; retry with backoff; survives app restart.
 - Controller shows a per-photo upload status icon.

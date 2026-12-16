@@ -57,6 +57,7 @@ class PhotoboothService : Service() {
         PhotoboothSession.init(applicationContext)
         Auth.init(applicationContext)
         Drive.init(applicationContext)
+        UploadQueue.init(applicationContext) // needs both of the above
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

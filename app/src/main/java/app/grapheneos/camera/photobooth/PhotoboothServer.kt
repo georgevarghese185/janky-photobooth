@@ -353,8 +353,10 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     }
 
     private fun deletePhoto(id: String): Response = withPhoto(id) { photo ->
+        val sessionId = PhotoboothSession.currentId()
         try {
             SessionPhotos.delete(context, photo)
+            UploadQueue.enqueueDelete(sessionId, photo.id)
             noContent()
         } catch (e: SecurityException) {
             Log.w(TAG, "Not allowed to delete ${photo.id}", e)
@@ -372,7 +374,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             block(photo)
         } catch (e: FileNotFoundException) {
             // deleted outside the app, so drop it from the strip too
+            val sessionId = PhotoboothSession.currentId()
             PhotoboothSession.remove(id)
+            UploadQueue.enqueueDelete(sessionId, id)
             notFound()
         }
     }
@@ -455,6 +459,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             })
             put("batteryTempC", batteryTempC() ?: JSONObject.NULL)
             put("session", PhotoboothSession.summaryJson())
+            put("upload", UploadQueue.statusJson())
             put("capturing", RemoteCapture.inFlight)
         }
         return json(json)

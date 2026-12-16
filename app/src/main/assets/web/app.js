@@ -201,24 +201,37 @@ function drawStrip(photos) {
   const strip = $('strip');
   const scrollToEnd = () => { strip.scrollLeft = strip.scrollWidth; };
   // reuse the existing images so thumbs don't reload and flicker
-  const shown = new Map([...strip.children].map(img => [img.dataset.id, img]));
+  const shown = new Map([...strip.children].map(el => [el.dataset.id, el]));
   const ids = new Set(photos.map(p => p.id));
-  shown.forEach((img, id) => { if (!ids.has(id)) img.remove(); });
+  shown.forEach((el, id) => { if (!ids.has(id)) el.remove(); });
   let added = false;
   for (const p of photos) {
-    if (shown.has(p.id)) continue;
-    const img = document.createElement('img');
-    img.loading = 'lazy';
-    img.alt = 'Photo';
-    img.dataset.id = p.id;
-    img.onload = scrollToEnd; // the width is only known now
-    img.onclick = () => openViewer(p.id);
-    img.src = '/api/photos/' + p.id + '/thumb';
-    strip.appendChild(img);
-    added = true;
+    let thumb = shown.get(p.id);
+    if (!thumb) {
+      thumb = createThumb(p.id, scrollToEnd);
+      strip.appendChild(thumb);
+      added = true;
+    }
+    thumb.dataset.upload = p.upload || 'pending';
   }
   if (added) scrollToEnd();
   if (viewedId && !ids.has(viewedId)) closeViewer();
+}
+
+function createThumb(id, onload) {
+  const thumb = document.createElement('div');
+  thumb.className = 'thumb';
+  thumb.dataset.id = id;
+  thumb.onclick = () => openViewer(id);
+  const img = document.createElement('img');
+  img.loading = 'lazy';
+  img.alt = 'Photo';
+  img.onload = onload; // the width is only known now
+  img.src = '/api/photos/' + id + '/thumb';
+  const badge = document.createElement('span');
+  badge.className = 'badge'; // upload state, drawn by CSS
+  thumb.append(img, badge);
+  return thumb;
 }
 
 function openViewer(id) {

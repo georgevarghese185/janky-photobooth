@@ -2,15 +2,19 @@ package app.grapheneos.camera.photobooth
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.AssetFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.webkit.MimeTypeMap
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** The message is shown on the admin page. */
-class DriveException(message: String) : Exception(message)
+/** The message is shown on the admin page. [code] is the HTTP status, 0 if there was none. */
+class DriveException(message: String, val code: Int = 0) : Exception(message)
 
 /**
  * The connection to Google Drive: the OAuth device code flow, the tokens and the root folder.
@@ -29,10 +33,19 @@ object Drive {
     private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
     private const val REVOKE_URL = "https://oauth2.googleapis.com/revoke"
     private const val API = "https://www.googleapis.com/drive/v3"
+    private const val UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
     private const val SCOPE = "https://www.googleapis.com/auth/drive.file"
     private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
     private const val FOLDER_MIME = "application/vnd.google-apps.folder"
     private const val FOLDER_NAME = "Photobooth"
+    const val SESSION_FOLDER_MISSING = "Session folder is missing"
+
+    /** appProperties that mark what this app created, so a lost reply doesn't duplicate it. */
+    private const val PROP_SESSION = "pbSession"
+    private const val PROP_PHOTO = "pbPhoto"
+
+    /** Ids that are safe to put in a query without escaping. */
+    private val ID_REGEX = Regex("[A-Za-z0-9_-]+")
 
     private class Pending(
         val deviceCode: String,
@@ -232,6 +245,7 @@ object Drive {
         } catch (e: DriveException) {
             synchronized(this) { if (started == generation) lastError = e.message }
         }
+        UploadQueue.wake() // outside the lock: the queue asks Drive things under its own
     }
 
     /** Looks up the account and makes sure the root folder exists. */
@@ -247,6 +261,7 @@ object Drive {
             if (email.isNotEmpty()) prefs().edit().putString(KEY_EMAIL, email).apply()
         }
         rootFolderId()
+        UploadQueue.wake()
     }
 
     /** Revokes the token at Google (best effort) and forgets it. The client ID and secret stay. */
@@ -319,7 +334,7 @@ object Drive {
                 lastError = "Google ended the connection. Connect again."
                 throw DriveException(lastError!!)
             }
-            if (!r.ok) throw DriveException("Google refused: ${r.errorMessage()}")
+            if (!r.ok) throw DriveException("Google refused: ${r.errorMessage()}", r.code)
             rememberAccessToken(r.json)
             return accessToken ?: throw DriveException("Unexpected reply from Google")
         }
@@ -342,7 +357,9 @@ object Drive {
             Log.w(TAG, "Could not reach Google", e)
             throw DriveException("Could not reach Google. Is the phone online?")
         }
-        if (!r.ok && r.code != 404) throw DriveException("Google Drive: ${r.errorMessage()}")
+        if (!r.ok && r.code != 404) {
+            throw DriveException("Google Drive: ${r.errorMessage()}", r.code)
+        }
         return r
     }
 
@@ -382,5 +399,100 @@ object Drive {
         return r.json.optString("id").ifEmpty {
             throw DriveException("Google Drive: ${r.errorMessage()}")
         }
+    }
+
+    // ---- photos ----
+
+    fun findSessionFolder(rootId: String, sessionId: String): String? {
+        require(ID_REGEX.matches(rootId) && ID_REGEX.matches(sessionId))
+        return findFirst(
+            "'$rootId' in parents and mimeType = '$FOLDER_MIME' and trashed = false " +
+                "and appProperties has { key='$PROP_SESSION' and value='$sessionId' }"
+        )
+    }
+
+    fun createSessionFolder(rootId: String, sessionId: String): String {
+        val metadata = JSONObject()
+            .put("name", sessionId)
+            .put("mimeType", FOLDER_MIME)
+            .put("parents", JSONArray().put(rootId))
+            .put("appProperties", JSONObject().put(PROP_SESSION, sessionId))
+        val r = driveCall { GoogleHttp.postJson("$API/files?fields=id", it, metadata) }
+        if (r.code == 404) throw DriveException("Photobooth folder is missing", 404)
+        return idOf(r)
+    }
+
+    fun findPhoto(photoId: String): String? {
+        require(ID_REGEX.matches(photoId))
+        return findFirst(
+            "appProperties has { key='$PROP_PHOTO' and value='$photoId' } and trashed = false"
+        )
+    }
+
+    /**
+     * Uploads the original file and returns its Drive id. A FileNotFoundException means the
+     * local photo is gone.
+     */
+    fun uploadPhoto(
+        context: Context,
+        folderId: String,
+        sessionId: String,
+        photo: SessionPhoto,
+    ): String {
+        val mime = context.contentResolver.getType(photo.uri) ?: "image/jpeg"
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "jpg"
+        var bytes: ByteArray? = null
+        val (first, declared) = SessionPhotos.open(context, photo)
+        val length = first.use { stream ->
+            if (declared != AssetFileDescriptor.UNKNOWN_LENGTH) {
+                declared
+            } else {
+                // only some SAF providers
+                stream.readBytes().also { bytes = it }.size.toLong()
+            }
+        }
+
+        val metadata = JSONObject()
+            .put("name", "${photo.id}.$extension")
+            .put("parents", JSONArray().put(folderId))
+            .put(
+                "appProperties",
+                JSONObject().put(PROP_PHOTO, photo.id).put(PROP_SESSION, sessionId)
+            )
+        val headers = mapOf(
+            "X-Upload-Content-Type" to mime,
+            "X-Upload-Content-Length" to length.toString(),
+        )
+        val start = driveCall {
+            GoogleHttp.postJson(
+                "$UPLOAD_API/files?uploadType=resumable&fields=id", it, metadata, headers
+            )
+        }
+        if (start.code == 404) throw DriveException(SESSION_FOLDER_MISSING, 404)
+        val location = start.location ?: throw DriveException("Unexpected reply from Google", 500)
+
+        val r = driveCall { token ->
+            // opened here because driveCall may run this twice
+            val stream = bytes?.let { ByteArrayInputStream(it) }
+                ?: SessionPhotos.open(context, photo).first
+            GoogleHttp.putStream(location, token, mime, stream, length)
+        }
+        if (r.code == 404) throw DriveException("Upload expired", 404)
+        return idOf(r)
+    }
+
+    /** Permanent, not to the trash. A file that's already gone is fine. */
+    fun deleteFile(fileId: String) {
+        driveCall { GoogleHttp.delete("$API/files/${GoogleHttp.encode(fileId)}", it) }
+    }
+
+    private fun findFirst(query: String): String? {
+        val url = "$API/files?q=${GoogleHttp.encode(query)}&fields=files(id)"
+        val r = driveCall { GoogleHttp.get(url, it) }
+        return r.json.optJSONArray("files")?.optJSONObject(0)?.optString("id")?.ifEmpty { null }
+    }
+
+    private fun idOf(r: GoogleResponse): String = r.json.optString("id").ifEmpty {
+        throw DriveException("Google Drive: ${r.errorMessage()}")
     }
 }
