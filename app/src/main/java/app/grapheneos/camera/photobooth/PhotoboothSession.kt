@@ -17,7 +17,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-data class SessionPhoto(val id: String, val uri: Uri, val takenAt: Long)
+/** [uri] is what the tablet shows and Drive gets. [originalUri] is set if that's a framed copy. */
+data class SessionPhoto(val id: String, val uri: Uri, val takenAt: Long, val originalUri: Uri? = null)
 
 /**
  * The current photobooth session, persisted so it survives app restarts.
@@ -49,6 +50,7 @@ object PhotoboothSession {
     private val photos = mutableListOf<SessionPhoto>() // oldest first
     private var state = ACTIVE
     private var shareUrl: String? = null
+    private var frame: String? = null // pinned by the first photo; see frameName()
 
     // in memory only; times are elapsedRealtime
     private var notice: String? = null
@@ -79,9 +81,23 @@ object PhotoboothSession {
         }
     }
 
+    /**
+     * The frame for the next photo, or null. A session keeps the one its first photo was taken
+     * with, so a new upload applies from the next session.
+     */
     @Synchronized
-    fun add(item: CapturedItem): SessionPhoto {
-        val photo = SessionPhoto(item.dateString, item.uri, System.currentTimeMillis())
+    fun frameName(): String? = if (photos.isEmpty()) PhotoFrame.current(appContext!!) else frame
+
+    /** [framed] is the framed copy of the item, made with [frameUsed]. */
+    @Synchronized
+    fun add(item: CapturedItem, frameUsed: String?, framed: Uri?): SessionPhoto {
+        if (photos.isEmpty()) frame = frameUsed
+        val now = System.currentTimeMillis()
+        val photo = if (framed == null) {
+            SessionPhoto(item.dateString, item.uri, now)
+        } else {
+            SessionPhoto(item.dateString, framed, now, item.uri)
+        }
         photos.add(photo)
         changed()
         return photo
@@ -266,13 +282,14 @@ object PhotoboothSession {
             val o = JSONObject().put("id", p.id).put("takenAt", p.takenAt)
             if (withUri) {
                 o.put("uri", p.uri.toString())
+                o.putOpt("originalUri", p.originalUri?.toString())
             } else {
                 o.put("upload", UploadQueue.photoStatus(p.id))
             }
             array.put(o)
         }
         val o = JSONObject().put("id", id).put("startedAt", startedAt).put("photos", array)
-        if (withUri) o.put("state", state).putOpt("shareUrl", shareUrl) // the saved version
+        if (withUri) o.put("state", state).putOpt("shareUrl", shareUrl).putOpt("frame", frame) // the saved version
         return o
     }
 
@@ -292,6 +309,7 @@ object PhotoboothSession {
             id = "$base-${n + 1}"
         }
         photos.clear()
+        frame = null
         state = ACTIVE
         shareUrl = null
     }
@@ -318,12 +336,16 @@ object PhotoboothSession {
         val array = saved.getJSONArray("photos")
         val loaded = (0 until array.length()).map {
             val o = array.getJSONObject(it)
-            SessionPhoto(o.getString("id"), Uri.parse(o.getString("uri")), o.getLong("takenAt"))
+            SessionPhoto(
+                o.getString("id"), Uri.parse(o.getString("uri")), o.getLong("takenAt"),
+                o.optString("originalUri").ifEmpty { null }?.let(Uri::parse),
+            )
         }
         id = saved.getString("id")
         startedAt = saved.getLong("startedAt")
         photos.clear()
         photos.addAll(loaded)
+        frame = saved.optString("frame").ifEmpty { null }
         shareUrl = saved.optString("shareUrl").ifEmpty { null }
         state = when (saved.optString("state")) {
             ENDING -> ENDING

@@ -58,17 +58,23 @@ object SessionPhotos {
 
     /** A SecurityException propagates and the session entry stays. */
     fun delete(context: Context, photo: SessionPhoto) {
-        if (photo.uri.authority == MediaStore.AUTHORITY) {
+        // the original first: it's the one that might be refused
+        photo.originalUri?.let { deleteFile(context, it) }
+        deleteFile(context, photo.uri)
+        thumbCache.remove(photo.id)
+        PhotoboothSession.remove(photo.id)
+    }
+
+    private fun deleteFile(context: Context, uri: Uri) {
+        if (uri.authority == MediaStore.AUTHORITY) {
             // 0 rows means it's already gone, which is fine
-            context.contentResolver.delete(photo.uri, null, null)
+            context.contentResolver.delete(uri, null, null)
         } else {
             try {
-                DocumentsContract.deleteDocument(context.contentResolver, photo.uri)
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
             } catch (e: FileNotFoundException) {
                 // already gone
             }
         }
-        thumbCache.remove(photo.id)
-        PhotoboothSession.remove(photo.id)
     }
 }

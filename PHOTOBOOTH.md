@@ -14,7 +14,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - An embedded HTTPS server serves the static web app and the API.
 - Reliability: the server runs in a foreground service, the screen stays on, and the app holds a Wi-Fi lock. Watch for heat during long runs.
 - Autofocus: continuous AF, plus an AF trigger just before each capture, so groups standing close to the camera stay sharp.
-- Photos are saved where the app saves them today (MediaStore).
+- Photos are saved where the app saves them today (MediaStore). With a photo frame, see below.
 
 ## Security
 - HTTPS with a self-signed certificate generated on first run.
@@ -59,9 +59,18 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
   - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
 - A "Start new session" button on the QR screen starts a new session. Anyone can press it, but only after 10 s, so guests have time to photograph the QR code.
 - Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).
-- Photos upload at full resolution, unchanged.
+- Photos upload at full resolution, unchanged unless a photo frame is set.
 - Deleting a photo deletes its Drive file permanently (not to the trash).
 - No email collection.
+
+## Photo frame (optional)
+- The admin uploads one PNG or WebP with transparency on the admin page (15 MB and 24 MP at most), or removes it.
+- The whole frame always shows. The photo is center-cropped to the frame's shape and the frame is scaled to that crop, so a framed photo has the frame's aspect ratio and the camera's resolution.
+- The tablet preview and the viewfinder screen show the same crop with the frame on top. The phone's own screen doesn't.
+- The phone keeps the unframed photo where it saves photos, and saves a framed copy in `Pictures/Janky Photobooth`. The session gallery and Drive get the framed copy. Deleting a photo in the gallery deletes both.
+- The phone's own shots are never framed.
+- A session keeps the frame its first photo was taken with; a change applies from the next session.
+- If framing fails, the unframed photo is used.
 
 ## Google Drive auth (admin page)
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.

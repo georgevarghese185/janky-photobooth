@@ -1,5 +1,7 @@
 package app.grapheneos.camera.photobooth
 
+import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -13,6 +15,7 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -32,7 +35,9 @@ object RemoteCapture {
 
     private val main = Handler(Looper.getMainLooper())
     private var activity: WeakReference<MainActivity>? = null
+    private var appContext: Context? = null
     private var pending: CompletableFuture<SessionPhoto>? = null
+    private val framer = Executors.newSingleThreadExecutor()
 
     /** Read by the server and PhotoboothPreview. */
     @Volatile
@@ -42,6 +47,7 @@ object RemoteCapture {
     /** MainActivity.onResume */
     fun attach(a: MainActivity) {
         activity = WeakReference(a)
+        appContext = a.applicationContext
     }
 
     /** MainActivity.onPause */
@@ -180,21 +186,47 @@ object RemoteCapture {
     private fun finish(future: CompletableFuture<SessionPhoto>, item: CapturedItem?, error: Exception?) {
         if (pending !== future) return
         pending = null
-        inFlight = false
-        if (item != null) {
-            try {
-                val photo = PhotoboothSession.add(item)
-                queueUpload(photo)
-                future.complete(photo)
-            } catch (e: Exception) {
-                Log.e(TAG, "Could not add the photo to the session", e)
-                future.completeExceptionally(
-                    CaptureFailure(500, "Saved, but couldn't add it to the session")
-                )
-            }
-        } else {
+        if (item == null) {
+            inFlight = false
             future.completeExceptionally(
                 error as? CaptureFailure ?: CaptureFailure(500, "Capture failed: ${error?.message}")
+            )
+            return
+        }
+        // The photo is saved, so from here it goes into the session whatever happens to the
+        // activity. inFlight stays true, so the session can't end under it.
+        val context = appContext!!
+        val frame = PhotoboothSession.frameName()
+        if (frame == null) {
+            addToSession(future, item, null, null)
+            return
+        }
+        framer.execute {
+            val framed = try {
+                PhotoFrame.apply(context, item.uri, frame, "PB_${item.dateString}.jpg")
+            } catch (e: Throwable) { // out of memory too: an unframed photo beats a lost one
+                Log.e(TAG, "Could not add the frame", e)
+                null
+            }
+            main.post { addToSession(future, item, frame, framed) }
+        }
+    }
+
+    private fun addToSession(
+        future: CompletableFuture<SessionPhoto>,
+        item: CapturedItem,
+        frame: String?,
+        framed: Uri?,
+    ) {
+        inFlight = false
+        try {
+            val photo = PhotoboothSession.add(item, frame, framed)
+            queueUpload(photo)
+            future.complete(photo)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not add the photo to the session", e)
+            future.completeExceptionally(
+                CaptureFailure(500, "Saved, but couldn't add it to the session")
             )
         }
     }

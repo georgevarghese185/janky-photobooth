@@ -40,6 +40,14 @@
   </div>
 </div>
 
+<h2>Photo frame</h2>
+<p>Optional. A PNG or WebP with transparent areas, placed on top of every photo. The whole frame always shows: the photo is cropped to the frame’s shape, so match it to how the phone is mounted. Use an image about as large as the camera’s photos. A change applies from the next session.</p>
+<p id="frameInfo"></p>
+<p><img id="framePreview" alt="Current frame" hidden></p>
+<p><label>Upload a frame <input id="frameFile" type="file" accept="image/png,image/webp"></label></p>
+<p><button id="removeFrame" hidden>Remove frame</button></p>
+<p id="frameError" class="error" role="alert"></p>
+
 <h2>Devices</h2>
 <table>
   <thead><tr><th>Role</th><th>Device</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead>

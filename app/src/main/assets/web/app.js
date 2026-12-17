@@ -62,7 +62,7 @@ async function poll() {
     }
 
     live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
-    if (st.width && st.height) $('frame').style.setProperty('--ar', st.width / st.height);
+    showFrame(s.frame, st.width, st.height);
     showBanner(!s.cameraInForeground ? 'Open the Janky Photobooth app on the phone' : st.unavailableReason);
 
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);

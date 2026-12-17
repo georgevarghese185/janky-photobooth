@@ -10,6 +10,7 @@ import app.grapheneos.camera.BuildConfig
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.FileNotFoundException
 import java.net.URLEncoder
 
@@ -26,6 +27,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         private const val ADMIN_COOKIE = "pb_admin"
         private const val GUEST_MAX_AGE_SEC = 400 * 24 * 60 * 60 // Chrome's cap
         private const val MAX_BODY_BYTES = 4096L
+        private const val FRAME_UPLOAD_PATH = "/api/admin/overlay"
         private const val SETUP_MESSAGE = "Finish setup on the phone"
     }
 
@@ -73,6 +75,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
 
         page("/|/index\\.html", Role.GUEST, "index.html"),
         script("/app\\.js", Role.GUEST, "app.js"),
+        script("/frame\\.js", Role.GUEST, "frame.js"),
         page("/view", Role.GUEST, "view.html"),
         script("/view\\.js", Role.GUEST, "view.js"),
         get("/api/view", Role.GUEST) { viewfinderPoll() },
@@ -110,6 +113,15 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         post("/api/admin/drive/cancel", Role.ADMIN) { Drive.cancel(); json(Drive.toJson()) },
         post("/api/admin/drive/folder", Role.ADMIN) { drive { Drive.finishSetup() } },
         delete("/api/admin/drive", Role.ADMIN) { drive { Drive.disconnect() } },
+
+        // "overlay" is the photo frame; /api/frame.jpg is a frame of the video stream
+        get("/api/overlay/(frame-[0-9]{1,20})", Role.GUEST) { overlay(it.match.groupValues[1]) },
+        get("/api/admin/overlay", Role.ADMIN) { overlayInfo() },
+        post(FRAME_UPLOAD_PATH, Role.ADMIN, ::uploadOverlay),
+        delete("/api/admin/overlay", Role.ADMIN) {
+            PhotoFrame.remove(context, PhotoboothSession.frameName())
+            overlayInfo()
+        },
     )
 
     override fun serve(session: IHTTPSession): Response {
@@ -119,6 +131,12 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             Log.e(TAG, "Error serving ${session.uri}", e)
             newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Internal error")
         }
+        // a refused upload leaves its body unread, so the connection can't be reused
+        if (session.uri == FRAME_UPLOAD_PATH && session.method == Method.POST &&
+            response.status != Response.Status.OK
+        ) {
+            response.addHeader("Connection", "close")
+        }
         response.addHeader("X-Content-Type-Options", "nosniff")
         response.addHeader("Referrer-Policy", "no-referrer")
         return response
@@ -127,13 +145,15 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     private fun handle(session: IHTTPSession): Response {
         val m = session.method
         val length = session.headers["content-length"]
-        if (length != null && (length.toLongOrNull() ?: Long.MAX_VALUE) > MAX_BODY_BYTES) {
+        // the upload reads its own body, once the caller has been checked
+        val upload = m == Method.POST && session.uri == FRAME_UPLOAD_PATH
+        if (!upload && length != null && (length.toLongOrNull() ?: Long.MAX_VALUE) > MAX_BODY_BYTES) {
             // the body stays unread, so the connection can't be reused
             return error(Response.Status.PAYLOAD_TOO_LARGE, "Request too large")
                 .apply { addHeader("Connection", "close") }
         }
         // before any early return: an unread body would break keep-alive
-        val body = if (m == Method.POST || m == Method.DELETE) readJson(session) else null
+        val body = if (!upload && (m == Method.POST || m == Method.DELETE)) readJson(session) else null
 
         val uri = session.uri
         val samePath = routes.mapNotNull { r -> r.path.matchEntire(uri)?.let { r to it } }
@@ -314,6 +334,44 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         error(Response.Status.CONFLICT, e.message ?: "Google Drive failed")
     }
 
+    private fun overlayInfo(): Response {
+        val info = PhotoFrame.current(context)?.let { PhotoFrame.info(context, it) }
+        return json(JSONObject().put("frame", info?.toJson() ?: JSONObject.NULL))
+    }
+
+    private fun uploadOverlay(request: Request): Response {
+        val length = request.session.headers["content-length"]?.toLongOrNull() ?: 0
+        if (length <= 0) return error(Response.Status.BAD_REQUEST, "Choose an image")
+        if (length > PhotoFrame.MAX_UPLOAD_BYTES) {
+            return error(
+                Response.Status.PAYLOAD_TOO_LARGE,
+                "The file is too large: ${PhotoFrame.MAX_UPLOAD_BYTES / 1024 / 1024} MB at most"
+            )
+        }
+        val bytes = ByteArray(length.toInt())
+        DataInputStream(request.session.inputStream).readFully(bytes)
+        return try {
+            PhotoFrame.set(context, bytes, PhotoboothSession.frameName())
+            overlayInfo()
+        } catch (e: IllegalArgumentException) {
+            error(Response.Status.BAD_REQUEST, e.message ?: "That image can't be used")
+        }
+    }
+
+    /** A name is never reused, so it can be cached for good. */
+    private fun overlay(name: String): Response {
+        val file = PhotoFrame.file(context, name)
+        if (!file.isFile || file.length() == 0L) return notFound()
+        // the type only has to be an image: browsers look at the content
+        return image(
+            newFixedLengthResponse(Response.Status.OK, "image/png", file.inputStream(), file.length())
+        )
+    }
+
+    /** The frame the next photo gets, for the previews. */
+    private fun frameJson(): Any = PhotoboothSession.frameName()
+        ?.let { PhotoFrame.info(context, it) }?.toJson() ?: JSONObject.NULL
+
     private fun notFound() =
         newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
 
@@ -338,6 +396,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 .put("height", FrameBus.latestFrame?.height ?: JSONObject.NULL)
                 .put("countdownMs", Viewfinder.countdownMs() ?: JSONObject.NULL)
                 .put("capturing", RemoteCapture.inFlight)
+                .put("frame", frameJson())
                 .put("cameraInForeground", PhotoboothService.cameraInForeground)
                 .put("unavailableReason", PhotoboothPreview.unavailableReason ?: JSONObject.NULL)
         )
@@ -518,6 +577,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("upload", UploadQueue.statusJson())
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)
+            put("frame", frameJson())
         }
         return json(json)
     }

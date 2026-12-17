@@ -161,10 +161,49 @@ $('disconnect').onclick = () => {
   if (confirm('Disconnect Google Drive?')) driveAction($('disconnect'), 'DELETE', '');
 };
 
+function showFrame(frame) {
+  $('frameInfo').textContent = frame ? frame.width + ' × ' + frame.height + ' px' : 'No frame';
+  $('framePreview').hidden = !frame;
+  if (frame) $('framePreview').src = '/api/overlay/' + frame.name;
+  $('removeFrame').hidden = !frame;
+}
+
+async function loadFrame() {
+  const r = await call('GET', '/api/admin/overlay');
+  if (r) showFrame((await r.json()).frame);
+}
+
+$('frameFile').onchange = async () => {
+  const file = $('frameFile').files[0];
+  if (!file) return;
+  $('frameError').textContent = '';
+  $('frameInfo').textContent = 'Uploading…';
+  try {
+    const r = await fetch('/api/admin/overlay', {method: 'POST', body: file});
+    if (r.status === 401) return toLogin();
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error);
+    showFrame(body.frame);
+  } catch (e) {
+    // a refused upload can close the connection before the reply arrives
+    $('frameError').textContent = e instanceof TypeError ? 'Upload failed' : e.message;
+    loadFrame();
+  } finally {
+    $('frameFile').value = '';
+  }
+};
+
+$('removeFrame').onclick = async () => {
+  if (!confirm('Remove the photo frame?')) return;
+  const r = await call('DELETE', '/api/admin/overlay');
+  if (r) showFrame((await r.json()).frame);
+};
+
 $('logout').onclick = async () => {
   if (await call('POST', '/api/logout')) toLogin();
 };
 
 refresh();
 drive();
+loadFrame();
 setInterval(refresh, 10000);
