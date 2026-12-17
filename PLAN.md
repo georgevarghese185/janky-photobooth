@@ -63,6 +63,11 @@ Detailed steps: [docs/archive/phase-7-implementation.md](docs/archive/phase-7-im
 - "Let's go again" button (enabled after 10 s) returns to a fresh session.
 - **Verify:** full guest flow; scan the QR with another phone and open the photos.
 
+### Redesign of the guest web app
+Implementation notes: [docs/archive/redesign-implementation.md](docs/archive/redesign-implementation.md). Designs: [docs/design/](docs/design/).
+- Welcome screen, framed preview with a dock, gallery, restyled upload and QR screens, themed dialogs.
+- **Verify:** full guest flow on the real tablet and phone.
+
 ### 8. Hardening
 - Thermal status in `/api/status` and on the admin page (`PowerManager` thermal API); warning in the controller.
 - Controller auto-reconnects the stream and API after Wi-Fi blips or server restart.

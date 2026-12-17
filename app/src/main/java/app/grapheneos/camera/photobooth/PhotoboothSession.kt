@@ -154,6 +154,20 @@ object PhotoboothSession {
         return toJson()
     }
 
+    /**
+     * Stops waiting for a session that's ending. Its uploads and its share stay queued, so the
+     * folder still gets shared.
+     */
+    @Synchronized
+    fun leave(): JSONObject {
+        if (state == ENDING) {
+            stopWatch()
+            newSession()
+            changed()
+        }
+        return toJson()
+    }
+
     @Synchronized
     fun shareReady(sessionId: String, url: String) {
         if (sessionId != id || state != ENDING) return // a session that was given up on

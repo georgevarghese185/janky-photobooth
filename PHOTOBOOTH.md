@@ -28,9 +28,11 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Recommend screen pinning or a kiosk browser on the tablet.
 
 ## Controller web app (tablet)
+- Look: [docs/design/](docs/design/) (mockups and design system). Fonts are served by the phone.
+- A welcome screen explains the steps; "Start session" opens the booth. It returns for every new session.
 - Live preview: MJPEG over HTTP(S). WebRTC may come later if the lag is bad.
 - Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
-- Thumbnail strip at the bottom with all photos in the current session; guests can delete photos or keep taking more.
+- A photo stack (latest shot and count) opens a gallery of the current session; guests can delete photos or keep taking more.
 - An "End session" button, shown only once the session has at least one photo.
 - Only photos taken from the tablet belong to the session. Shots taken with the phone's own shutter (operator test shots) are saved as usual but never shown in the strip or uploaded.
 
@@ -44,10 +46,11 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
   3. Show the QR code of the Drive folder link.
 - If the uploads make no progress for 60 s (or Drive isn't connected), the tablet shows a short message (photos are safe and will upload later; ask the host for the link) and starts a new session. The old session keeps uploading in the background and its folder is still shared once Drive recovers.
 - Once a session is ended there's no going back to it: more photos means a new session.
+- While uploads finish, "Back to booth" (after a confirm) starts a new session without showing the QR code. The old one keeps uploading and is shared, as above.
 - The QR screen tells guests to:
   - photo the QR code so they keep the link;
   - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
-- A "Let's go again" button on the QR screen starts a new session. Anyone can press it, but only after 10 s, so guests have time to photograph the QR code.
+- A "Start new session" button on the QR screen starts a new session. Anyone can press it, but only after 10 s, so guests have time to photograph the QR code.
 - Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).
 - Photos upload at full resolution, unchanged.
 - Deleting a photo deletes its Drive file permanently (not to the trash).

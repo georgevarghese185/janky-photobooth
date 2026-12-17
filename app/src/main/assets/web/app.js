@@ -45,11 +45,8 @@ async function poll() {
       $('taken').hidden = false;
     }
 
-    const streaming = !takenOver && st.bound && s.cameraInForeground;
-    $('info').textContent = (streaming ? '● LIVE ' + st.fps.toFixed(1) + ' fps' : '○ not live')
-      + ' · 🔋 ' + s.batteryPercent + '%'
-      + (s.batteryTempC === null ? '' : ' · ' + s.batteryTempC.toFixed(1) + ' °C');
     live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
+    if (st.width && st.height) $('frame').style.setProperty('--ar', st.width / st.height);
     showBanner(!s.cameraInForeground ? 'Open the Janky Photobooth app on the phone' : st.unavailableReason);
 
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
@@ -59,9 +56,9 @@ async function poll() {
     const upload = s.upload || {};
     $('endingHint').textContent =
       upload.state === 'waiting_for_drive' ? 'Waiting for Google Drive…' :
-      upload.state === 'retrying' ? 'Connection trouble, still trying…' : '';
+      upload.state === 'retrying' ? 'Connection trouble, still trying…' :
+      'Your QR code will appear automatically once all photos finish uploading';
   } catch (e) {
-    $('info').textContent = '○ not live';
     showBanner('Phone unreachable, retrying…');
   }
   setTimeout(poll, 2000);
@@ -141,8 +138,7 @@ function stopCountdown() {
 }
 
 function onCapture() {
-  // the share screen covers the button, but just in case
-  if (phase === 'capturing' || sessionState !== 'active') return;
+  if (phase === 'capturing' || screen !== 'booth') return;
   if (phase === 'countdown') {
     stopCountdown();
     setPhase('idle');
@@ -181,11 +177,19 @@ async function shoot() {
   }
 }
 
-// ---- session strip and viewer ----
+// ---- session: which screen, and the photos on it ----
 
 let shownRevision = null;
 let latestRequest = 0;
-let viewedId = null;
+let screen = 'loading'; // 'loading' | 'welcome' | 'booth' | 'ending' | 'shared'
+let sessionId = null;
+let photos = []; // oldest first
+let shownShareId = null; // the session whose QR code is on screen
+let shownNotice = null;
+let againTimer, noticeTimer;
+
+const photoUrl = id => '/api/photos/' + id;
+const plural = n => n + (n === 1 ? ' photo' : ' photos');
 
 async function refreshSession() {
   const request = ++latestRequest;
@@ -199,104 +203,48 @@ async function refreshSession() {
   }
   if (request !== latestRequest) return; // a newer answer is on its way
   shownRevision = data.revision;
-  drawStrip(data.photos);
   drawSession(data);
 }
 
-function drawStrip(photos) {
-  const strip = $('strip');
-  const scrollToEnd = () => { strip.scrollLeft = strip.scrollWidth; };
-  // reuse the existing images so thumbs don't reload and flicker
-  const shown = new Map([...strip.children].map(el => [el.dataset.id, el]));
-  const ids = new Set(photos.map(p => p.id));
-  shown.forEach((el, id) => { if (!ids.has(id)) el.remove(); });
-  let added = false;
-  for (const p of photos) {
-    let thumb = shown.get(p.id);
-    if (!thumb) {
-      thumb = createThumb(p.id, scrollToEnd);
-      strip.appendChild(thumb);
-      added = true;
-    }
-    thumb.dataset.upload = p.upload || 'pending';
-  }
-  if (added) scrollToEnd();
-  if (viewedId && !ids.has(viewedId)) closeViewer();
-}
-
-function createThumb(id, onload) {
-  const thumb = document.createElement('div');
-  thumb.className = 'thumb';
-  thumb.dataset.id = id;
-  thumb.onclick = () => openViewer(id);
-  const img = document.createElement('img');
-  img.loading = 'lazy';
-  img.alt = 'Photo';
-  img.onload = onload; // the width is only known now
-  img.src = '/api/photos/' + id + '/thumb';
-  const badge = document.createElement('span');
-  badge.className = 'badge'; // upload state, drawn by CSS
-  thumb.append(img, badge);
-  return thumb;
-}
-
-function openViewer(id) {
-  viewedId = id;
-  $('full').src = '/api/photos/' + id;
-  $('viewer').hidden = false;
-}
-
-function closeViewer() {
-  viewedId = null;
-  $('viewer').hidden = true;
-  $('full').removeAttribute('src');
-}
-
-async function deleteViewed() {
-  const id = viewedId;
-  if (!id || !confirm('Delete this photo?')) return;
-  if (await send('DELETE', '/api/photos/' + id, 'Delete failed')) {
+function setScreen(next) {
+  if (next === screen) return;
+  screen = next;
+  document.body.dataset.screen = next;
+  if (next !== 'booth') {
     closeViewer();
-    refreshSession();
-  }
-}
-
-// ---- ending and sharing ----
-
-let sessionState = 'active';
-let shownShareId = null; // the session whose QR code is on screen
-let shownNotice = null;
-let againTimer, noticeTimer;
-
-function drawSession(data) {
-  sessionState = data.state || 'active';
-  const active = sessionState === 'active';
-  $('end').hidden = !active || data.photos.length === 0;
-  if (!active) {
-    closeViewer();
-    // another tablet ended the session
+    // another tablet may have ended the session
     if (phase === 'countdown') {
       stopCountdown();
       setPhase('idle');
     }
   }
-  $('share').hidden = active;
-  $('ending').hidden = sessionState !== 'ending';
-  $('shared').hidden = sessionState !== 'shared';
+  closeDialog(false); // whatever it asked about is gone
+}
 
-  if (sessionState === 'ending') {
-    const left = data.share.left;
-    $('left').textContent = left > 0 ? left + (left === 1 ? ' photo' : ' photos') + ' to go' : 'Almost done…';
-  } else if (sessionState === 'shared') {
-    const failed = data.share.failed;
-    $('sharedWarning').textContent = failed
-      ? failed + (failed === 1 ? ' photo' : ' photos') + " couldn't be uploaded." : '';
-    if (shownShareId !== data.id) {
-      shownShareId = data.id;
-      $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
-      lockAgain();
-    }
-  } else {
+/** The welcome screen shows until Start is tapped, or a photo exists. */
+function pickScreen(data) {
+  const state = data.state || 'active';
+  if (state !== 'active') return state;
+  if (data.photos.length) sessionStorage.setItem('pb.started', data.id);
+  return sessionStorage.getItem('pb.started') === data.id ? 'booth' : 'welcome';
+}
+
+function start() {
+  if (!sessionId) return;
+  sessionStorage.setItem('pb.started', sessionId);
+  setScreen('booth');
+}
+
+function drawSession(data) {
+  const previous = photos;
+  sessionId = data.id;
+  photos = data.photos;
+  setScreen(pickScreen(data));
+  drawStack();
+  drawViewer(previous);
+  if (screen === 'ending') drawEnding();
+  if (screen === 'shared') drawShared(data);
+  else {
     shownShareId = null;
     clearInterval(againTimer);
   }
@@ -310,13 +258,171 @@ function drawSession(data) {
   }
 }
 
+// ---- thumbnails ----
+
+const uploads = {
+  pending: ['i-up', 'Waiting to upload'],
+  uploading: ['i-spin', 'Uploading…'],
+  done: ['i-check', 'Uploaded'],
+  failed: ['i-alert', 'Upload failed'],
+};
+
+const icon = name => '<svg class="icon"><use href="#' + name + '"/></svg>';
+
+/** Makes the container's thumbs match the list, reusing images so they don't flicker. */
+function syncThumbs(container, list, tag, onclick) {
+  const shown = new Map([...container.children].map(el => [el.dataset.id, el]));
+  const ids = new Set(list.map(p => p.id));
+  shown.forEach((el, id) => { if (!ids.has(id)) el.remove(); });
+  list.forEach((p, i) => {
+    let thumb = shown.get(p.id);
+    if (!thumb) {
+      thumb = document.createElement(tag);
+      thumb.className = 'thumb';
+      thumb.dataset.id = p.id;
+      if (onclick) {
+        thumb.onclick = () => onclick(p.id);
+        thumb.setAttribute('aria-label', 'Show photo');
+      }
+      thumb.innerHTML = '<img alt=""><span class="badge"></span>';
+      thumb.firstChild.src = photoUrl(p.id) + '/thumb';
+    }
+    const upload = uploads[p.upload] ? p.upload : 'pending';
+    if (thumb.dataset.upload !== upload) {
+      thumb.dataset.upload = upload;
+      thumb.lastChild.innerHTML = icon(uploads[upload][0]);
+    }
+    if (container.children[i] !== thumb) container.insertBefore(thumb, container.children[i] || null);
+  });
+}
+
+function drawStack() {
+  const any = photos.length > 0;
+  $('stack').hidden = !any;
+  $('end').hidden = !any;
+  $('count').textContent = plural(photos.length);
+  syncThumbs($('latest'), photos.slice(-1), 'span');
+}
+
+// ---- gallery ----
+
+let viewedId = null;
+
+function openViewer(id) {
+  if (!id) return;
+  $('viewer').hidden = false;
+  showPhoto(id);
+}
+
+function showPhoto(id) {
+  const changed = id !== viewedId;
+  viewedId = id;
+  if (changed) $('full').src = photoUrl(id);
+  syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
+  const index = photos.findIndex(p => p.id === id);
+  $('viewerTitle').textContent = 'Photo ' + (index + 1) + ' of ' + photos.length;
+  const upload = uploads[photos[index].upload] ? photos[index].upload : 'pending';
+  const status = $('viewerStatus');
+  if (status.dataset.upload !== upload) {
+    status.dataset.upload = upload;
+    status.innerHTML = icon(uploads[upload][0]) + uploads[upload][1];
+  }
+  for (const thumb of $('viewerThumbs').children) {
+    const current = thumb.dataset.id === id;
+    thumb.classList.toggle('current', current);
+    if (current && changed) thumb.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+  document.querySelectorAll('#viewer .prev, #viewer .next').forEach(b => { b.disabled = photos.length < 2; });
+}
+
+/** Wraps around at both ends. */
+function step(by) {
+  const index = photos.findIndex(p => p.id === viewedId);
+  if (index >= 0) showPhoto(photos[(index + by + photos.length) % photos.length].id);
+}
+
+/** Keeps the gallery up to date. If its photo was deleted, shows the one that took its place. */
+function drawViewer(previous) {
+  if (!viewedId) return;
+  if (!photos.length) return closeViewer();
+  if (photos.some(p => p.id === viewedId)) return showPhoto(viewedId);
+  const index = Math.max(0, previous.findIndex(p => p.id === viewedId));
+  closeDialog(false); // it was about the photo that's gone
+  showPhoto(photos[Math.min(index, photos.length - 1)].id);
+}
+
+function closeViewer() {
+  viewedId = null;
+  $('viewer').hidden = true;
+  $('full').removeAttribute('src');
+  $('viewerThumbs').replaceChildren();
+}
+
+// ---- confirm dialog ----
+
+let answer = null;
+
+/** Resolves to true if confirmed. confirm() would leave fullscreen and ignore the theme. */
+function ask(title, text, ok, cancel, danger) {
+  closeDialog(false);
+  $('dialogTitle').textContent = title;
+  $('dialogText').textContent = text;
+  $('dialogOk').textContent = ok;
+  $('dialogCancel').textContent = cancel;
+  $('dialogOk').className = 'pill ' + (danger ? 'danger' : 'primary');
+  $('dialog').hidden = false;
+  return new Promise(resolve => { answer = resolve; });
+}
+
+function closeDialog(result) {
+  $('dialog').hidden = true;
+  if (answer) answer(result);
+  answer = null;
+}
+
+async function deleteViewed() {
+  const id = viewedId;
+  if (!id || !await ask('Delete this photo?', "You can't get it back.", 'Delete photo', 'Keep it', true)) return;
+  if (await send('DELETE', photoUrl(id), 'Delete failed')) refreshSession();
+}
+
+// ---- ending and sharing ----
+
+const uploadedCount = () => photos.filter(p => p.upload === 'done').length;
+
+function drawEnding() {
+  const total = photos.length;
+  const done = uploadedCount();
+  const left = total - done - photos.filter(p => p.upload === 'failed').length;
+  $('left').textContent = left > 0
+    ? 'Hang tight! Waiting for ' + left + ' remaining ' + (left === 1 ? 'photo' : 'photos')
+      + ' to upload before your QR code is ready.'
+    : 'Almost done…';
+  $('uploaded').textContent = done + ' of ' + total + ' uploaded';
+  $('fill').style.width = (total ? 100 * done / total : 0) + '%';
+  syncThumbs($('endingThumbs'), photos, 'span');
+}
+
+function drawShared(data) {
+  const total = photos.length;
+  const done = uploadedCount();
+  const all = done === total;
+  $('sharedCount').textContent = !all ? done + ' of ' + total + ' photos uploaded'
+    : total === 1 ? 'Your photo is uploaded' : 'All ' + total + ' photos uploaded';
+  $('sharedCount').classList.toggle('partial', !all);
+  if (shownShareId !== data.id) {
+    shownShareId = data.id;
+    $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
+    lockAgain();
+  }
+}
+
 /** Gives guests time to photograph the QR code before the button works. */
 function lockAgain() {
-  const button = $('again');
   let n = 10;
   const tick = () => {
-    button.disabled = n > 0;
-    button.textContent = n > 0 ? "Let's go again (" + n + ')' : "Let's go again";
+    $('again').disabled = n > 0;
+    $('againLabel').textContent = n > 0 ? 'Start new session (' + n + ')' : 'Start new session';
     if (n-- <= 0) clearInterval(againTimer);
   };
   clearInterval(againTimer);
@@ -331,8 +437,15 @@ async function again() {
 }
 
 async function endSession() {
-  if (!confirm('End this session and get the link to your photos?')) return;
+  if (!await ask('All done?', "You'll get a QR code for your photos. You can't add more after this.",
+      'End session', 'Keep shooting')) return;
   if (await send('POST', '/api/session/end', 'Could not end the session')) refreshSession();
+}
+
+async function leave() {
+  if (!await ask('Leave without your QR code?', 'Your photos keep uploading. Ask the host for the link.',
+      'Leave', 'Keep waiting', true)) return;
+  if (await send('POST', '/api/session/leave', 'Could not go back')) refreshSession();
 }
 
 // ---- wiring ----
@@ -340,13 +453,20 @@ async function endSession() {
 timerButtons.forEach(b => { b.onclick = () => setTimer(Number(b.dataset.s)); });
 const saved = localStorage.getItem('pb.timer');
 setTimer(['0', '2', '3', '5'].includes(saved) ? Number(saved) : 3);
+$('start').onclick = start;
 $('capture').onclick = onCapture;
+$('stack').onclick = () => openViewer(photos.length && photos[photos.length - 1].id);
 $('end').onclick = endSession;
+$('leave').onclick = leave;
 $('again').onclick = again;
 $('notice').onclick = () => { $('notice').hidden = true; };
 $('delete').onclick = deleteViewed;
 $('close').onclick = closeViewer;
-$('viewer').onclick = e => { if (e.target === $('viewer') || e.target === $('full')) closeViewer(); };
+$('viewer').onclick = e => { if (e.target === $('viewer')) closeViewer(); };
+document.querySelectorAll('#viewer .prev').forEach(b => { b.onclick = () => step(-1); });
+document.querySelectorAll('#viewer .next').forEach(b => { b.onclick = () => step(1); });
+$('dialogOk').onclick = () => closeDialog(true);
+$('dialogCancel').onclick = () => closeDialog(false);
 $('take').onclick = connect;
 $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $('fullscreen').hidden = !!document.fullscreenElement; };

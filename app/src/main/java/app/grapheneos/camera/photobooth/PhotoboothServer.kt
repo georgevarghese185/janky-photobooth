@@ -67,6 +67,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/login", null, "login.html"),
         script("/login\\.js", null, "login.js"),
         get("/app\\.css", null) { asset("web/app.css", MIME_CSS) },
+        // public: the login page uses them too
+        get("/fonts/(outfit|inter|jetbrains-mono)\\.woff2", null) { font(it.match.groupValues[1]) },
         post("/api/login", null, ::login),
 
         page("/|/index\\.html", Role.GUEST, "index.html"),
@@ -78,6 +80,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         post("/api/capture", Role.GUEST) { capture() },
         post("/api/session/end", Role.GUEST) { endSession() },
         post("/api/session/next", Role.GUEST) { nextSession() },
+        post("/api/session/leave", Role.GUEST) { json(PhotoboothSession.leave()) },
         get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr() },
         get("/api/photos/([^/]+)", Role.GUEST) { photo(it.match.groupValues[1]) },
         get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
@@ -419,6 +422,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         val bytes = context.assets.open(path).use { it.readBytes() }
         return newFixedLengthResponse(Response.Status.OK, mime, bytes.inputStream(), bytes.size.toLong())
     }
+
+    private fun font(name: String): Response = asset("web/fonts/$name.woff2", "font/woff2")
+        .apply { addHeader("Cache-Control", "public, max-age=31536000") }
 
     private fun stream(request: Request): Response {
         val session = request.session
