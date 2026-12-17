@@ -36,6 +36,13 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - An "End session" button, shown only once the session has at least one photo.
 - Only photos taken from the tablet belong to the session. Shots taken with the phone's own shutter (operator test shots) are saved as usual but never shown in the strip or uploaded.
 
+## Viewfinder screen (optional)
+- A second device that opens `/view` becomes a full-screen viewfinder: live preview, countdown, flash. Same password as the controller.
+- Nothing to configure: while it's connected, the controller hides its own preview; when it closes or drops off Wi-Fi (about 5 s), the preview comes back.
+- Start, timer, capture, gallery, end session and the QR code stay on the controller. Beeps play there too.
+- The viewfinder is always mirrored, since it faces the guests.
+- One viewfinder at a time (newest wins).
+
 ## Sessions & upload
 - Each session gets a Drive folder: `<root>/<session timestamp>`.
 - Each photo uploads as soon as it's taken.

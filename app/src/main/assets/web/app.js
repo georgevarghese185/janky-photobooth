@@ -3,6 +3,7 @@ const live = $('live');
 const myId = crypto.randomUUID();
 let takenOver = false;
 let seenSelf = false;
+let split = null; // whether a viewfinder screen is connected; null until the phone says
 
 // ---- live preview and status ----
 
@@ -15,10 +16,21 @@ function connect() {
 }
 
 live.onerror = () => {
-  if (takenOver) return;
+  if (takenOver || split) return;
   live.hidden = true;
-  setTimeout(() => { if (!takenOver) connect(); }, 2000);
+  setTimeout(() => { if (!takenOver && !split) connect(); }, 2000);
 };
+
+/** With a viewfinder screen, this one is just the controls and leaves it the preview. */
+function setSplit(on) {
+  split = on;
+  document.body.classList.toggle('split', on);
+  if (!on) return connect();
+  takenOver = false;
+  $('taken').hidden = true;
+  live.removeAttribute('src');
+  live.hidden = true;
+}
 
 const toLogin = () => location.replace('/login?next=/');
 
@@ -35,7 +47,11 @@ async function poll() {
     const s = await r.json();
     const st = s.stream;
 
-    if (st.viewer === myId) {
+    if (!!s.viewfinder !== split) {
+      setSplit(!!s.viewfinder);
+    } else if (split) {
+      // the viewfinder has the preview
+    } else if (st.viewer === myId) {
       seenSelf = true;
     } else if (seenSelf && st.viewer && !takenOver) {
       // don't reconnect on our own, or two tablets would keep stealing the stream
@@ -137,10 +153,17 @@ function stopCountdown() {
   $('countdown').hidden = true;
 }
 
+/** Lets the viewfinder screen show the countdown. It only matters there, so errors are ignored. */
+function shareCountdown(seconds) {
+  fetch('/api/countdown' + (seconds ? '/' + seconds : ''), {method: seconds ? 'POST' : 'DELETE'})
+    .catch(() => {});
+}
+
 function onCapture() {
   if (phase === 'capturing' || screen !== 'booth') return;
   if (phase === 'countdown') {
     stopCountdown();
+    shareCountdown(0);
     setPhase('idle');
     return;
   }
@@ -150,6 +173,7 @@ function onCapture() {
   }
   setPhase('countdown');
   let n = timerSeconds;
+  shareCountdown(n);
   showCount(n);
   countdownTimer = setInterval(() => {
     if (--n > 0) {
@@ -215,6 +239,7 @@ function setScreen(next) {
     // another tablet may have ended the session
     if (phase === 'countdown') {
       stopCountdown();
+      shareCountdown(0);
       setPhase('idle');
     }
   }
@@ -471,6 +496,5 @@ $('take').onclick = connect;
 $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $('fullscreen').hidden = !!document.fullscreenElement; };
 
-connect();
 refreshSession();
 poll();

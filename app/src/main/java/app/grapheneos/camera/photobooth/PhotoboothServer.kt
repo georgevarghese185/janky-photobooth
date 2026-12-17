@@ -73,6 +73,15 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
 
         page("/|/index\\.html", Role.GUEST, "index.html"),
         script("/app\\.js", Role.GUEST, "app.js"),
+        page("/view", Role.GUEST, "view.html"),
+        script("/view\\.js", Role.GUEST, "view.js"),
+        get("/api/view", Role.GUEST) { viewfinderPoll() },
+        delete("/api/view", Role.GUEST) { Viewfinder.gone(); noContent() },
+        post("/api/countdown/([235])", Role.GUEST) {
+            Viewfinder.startCountdown(it.match.groupValues[1].toInt())
+            noContent()
+        },
+        delete("/api/countdown", Role.GUEST) { Viewfinder.cancelCountdown(); noContent() },
         get("/stream", Role.GUEST) { stream(it) },
         get("/api/frame\\.jpg", Role.GUEST) { singleFrame() },
         get("/api/status", Role.GUEST) { status(it.auth!!.role) },
@@ -319,7 +328,23 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     private fun error(status: Response.IStatus, message: String) =
         json(JSONObject().put("error", message), status)
 
+    /** The viewfinder's heartbeat, answered with what it needs to draw. */
+    private fun viewfinderPoll(): Response {
+        Viewfinder.seen()
+        return json(
+            JSONObject()
+                .put("viewer", FrameBus.currentViewerId ?: JSONObject.NULL)
+                .put("width", FrameBus.latestFrame?.width ?: JSONObject.NULL)
+                .put("height", FrameBus.latestFrame?.height ?: JSONObject.NULL)
+                .put("countdownMs", Viewfinder.countdownMs() ?: JSONObject.NULL)
+                .put("capturing", RemoteCapture.inFlight)
+                .put("cameraInForeground", PhotoboothService.cameraInForeground)
+                .put("unavailableReason", PhotoboothPreview.unavailableReason ?: JSONObject.NULL)
+        )
+    }
+
     private fun capture(): Response = try {
+        Viewfinder.cancelCountdown()
         val p = RemoteCapture.capture()
         json(JSONObject().put("photo", JSONObject().put("id", p.id).put("takenAt", p.takenAt)))
     } catch (e: CaptureFailure) {
@@ -492,6 +517,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("session", PhotoboothSession.summaryJson())
             put("upload", UploadQueue.statusJson())
             put("capturing", RemoteCapture.inFlight)
+            put("viewfinder", Viewfinder.present)
         }
         return json(json)
     }

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janky Photobooth viewfinder</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="booth view">
+<div id="stage">
+  <div id="frame"><img id="live" alt="Live camera preview"></div>
+</div>
+<button id="fullscreen" class="pill">Fullscreen</button>
+<div id="banner" role="alert" hidden></div>
+<div id="taken" class="modal small floating" hidden>
+  <p>Another screen is the viewfinder now</p>
+  <button id="take" class="pill primary">Show it here</button>
+</div>
+<div id="countdown" hidden></div>
+<div id="hold" hidden>Hold still…</div>
+<div id="flash"></div>
+<script src="/view.js"></script>
+</body>
+</html>

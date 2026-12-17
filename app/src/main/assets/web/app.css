@@ -184,6 +184,24 @@ figcaption.partial { color: var(--error); }
   #timer, #actions { justify-self: center; }
 }
 
+/* ---- controller beside a viewfinder screen ---- */
+
+body.split #stage { display: none; }
+body.split[data-screen=welcome] #camera { grid-template-columns: minmax(0, 480px); grid-template-rows: minmax(0, 1fr); }
+body.split[data-screen=booth] #camera { grid-template-columns: minmax(0, 640px); grid-template-rows: auto; justify-content: center; align-content: center; }
+body.split #dock { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 32px; padding: 32px 20px; }
+body.split #timer, body.split #actions { justify-self: center; }
+body.split #capture { grid-row: 1; grid-column: 1; width: 160px; height: 160px; }
+body.split #capture .icon { width: 56px; height: 56px; }
+
+/* ---- viewfinder screen ---- */
+
+body.view #stage { position: fixed; inset: 0; }
+body.view #frame, body.view #frame::before { border-radius: 0; }
+body.view #frame::after { display: none; }
+body.view #live { transform: scaleX(-1); } /* guests see themselves as in a mirror */
+body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
+
 /* ---- login and admin: ordinary scrolling pages ---- */
 
 body.page { overflow: auto; padding: 24px; box-sizing: border-box; }

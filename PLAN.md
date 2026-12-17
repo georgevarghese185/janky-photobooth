@@ -68,6 +68,11 @@ Implementation notes: [docs/archive/redesign-implementation.md](docs/archive/red
 - Welcome screen, framed preview with a dock, gallery, restyled upload and QR screens, themed dialogs.
 - **Verify:** full guest flow on the real tablet and phone.
 
+### Viewfinder screen
+- `/view` page. It polls `GET /api/view` every 300 ms: that is both its heartbeat (gone after 5 s, or at once on page close) and how it gets the countdown.
+- The controller still runs the countdown and triggers the capture; it only tells the phone (`/api/countdown`) so the viewfinder can show it.
+- **Verify:** open and close `/view` mid-session; the controller's preview switches each way.
+
 ### 8. Hardening
 - Thermal status in `/api/status` and on the admin page (`PowerManager` thermal API); warning in the controller.
 - Controller auto-reconnects the stream and API after Wi-Fi blips or server restart.
