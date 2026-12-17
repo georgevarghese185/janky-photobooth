@@ -44,7 +44,7 @@ object TlsCert {
                 KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
                 KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512,
             )
-            .setCertificateSubject(X500Principal("CN=Janky Photobooth"))
+            .setCertificateSubject(X500Principal("CN=Photobooth"))
             .setCertificateSerialNumber(BigInteger(64, SecureRandom()))
             .setCertificateNotBefore(Date(now - DAY_MS)) // the tablet's clock may be behind
             .setCertificateNotAfter(Date(now + 3653 * DAY_MS)) // 10 years

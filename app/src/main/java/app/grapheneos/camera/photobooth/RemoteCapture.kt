@@ -159,7 +159,7 @@ object RemoteCapture {
     private fun checkReady(): MainActivity {
         val a = activity?.get()
         if (a == null || a.isFinishing || a.isDestroyed || !PhotoboothService.cameraInForeground) {
-            throw CaptureFailure(503, "Open the Janky Photobooth app on the phone")
+            throw CaptureFailure(503, "Open the Photobooth app on the phone")
         }
         if (a.javaClass != MainActivity::class.java) {
             throw CaptureFailure(409, "Capture only works in the main camera screen")

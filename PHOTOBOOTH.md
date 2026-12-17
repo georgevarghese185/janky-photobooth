@@ -67,7 +67,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The admin uploads one PNG or WebP with transparency on the admin page (15 MB and 24 MP at most), or removes it.
 - The whole frame always shows. The photo is center-cropped to the frame's shape and the frame is scaled to that crop, so a framed photo has the frame's aspect ratio and the camera's resolution.
 - The tablet preview and the viewfinder screen show the same crop with the frame on top. The phone's own screen doesn't.
-- The phone keeps the unframed photo where it saves photos, and saves a framed copy in `Pictures/Janky Photobooth`. The session gallery and Drive get the framed copy. Deleting a photo in the gallery deletes both.
+- The phone keeps the unframed photo where it saves photos, and saves a framed copy in `Pictures/Photobooth`. The session gallery and Drive get the framed copy. Deleting a photo in the gallery deletes both.
 - The phone's own shots are never framed.
 - A session keeps the frame its first photo was taken with; a change applies from the next session.
 - If framing fails, the unframed photo is used.
@@ -84,3 +84,4 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 
 ## Build
 - Change `applicationId` to `com.georgevm.janky_photobooth` (Android IDs can't contain hyphens).
+- "Janky Photobooth" is only the launcher app name and the package name. Everything shown inside the app (web pages, messages, photo album, certificate) says "Photobooth".

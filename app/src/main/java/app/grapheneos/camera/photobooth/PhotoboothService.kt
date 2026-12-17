@@ -131,14 +131,14 @@ class PhotoboothService : Service() {
 
     private fun acquireLocks() {
         wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JankyPhotobooth:server")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Photobooth:server")
             .apply {
                 setReferenceCounted(false)
                 acquire()
             }
         // applicationContext: WifiManager from a service context leaks on older APIs
         wifiLock = applicationContext.getSystemService(WifiManager::class.java)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "JankyPhotobooth:wifi")
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Photobooth:wifi")
             .apply {
                 setReferenceCounted(false)
                 acquire()

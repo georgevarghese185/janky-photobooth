@@ -63,7 +63,7 @@ async function poll() {
 
     live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
     showFrame(s.frame, st.width, st.height);
-    showBanner(!s.cameraInForeground ? 'Open the Janky Photobooth app on the phone' : st.unavailableReason);
+    showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone' : st.unavailableReason);
 
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
     // another tablet may be the one capturing

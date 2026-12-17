@@ -219,7 +219,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         if (!page) return error(Response.Status.SERVICE_UNAVAILABLE, SETUP_MESSAGE)
         val html = "<!DOCTYPE html><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<title>Janky Photobooth</title><h1>$SETUP_MESSAGE</h1>"
+            "<title>Photobooth</title><h1>$SETUP_MESSAGE</h1>"
         return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_HTML, html)
             .apply { addHeader("Cache-Control", "no-store") }
     }
@@ -552,7 +552,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     private fun status(role: Role): Response {
         val bm = context.getSystemService(BatteryManager::class.java)
         val json = JSONObject().apply {
-            put("app", "Janky Photobooth")
+            put("app", "Photobooth")
             put("role", role.name.lowercase())
             put("version", BuildConfig.VERSION_NAME)
             put("uptimeSec", (SystemClock.elapsedRealtime() - startedAt) / 1000)

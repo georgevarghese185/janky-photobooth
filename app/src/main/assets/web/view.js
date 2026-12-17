@@ -48,7 +48,7 @@ async function poll() {
     const s = await r.json();
     follow(s.viewer);
     showFrame(s.frame, s.width, s.height);
-    const banner = !s.cameraInForeground ? 'Open the Janky Photobooth app on the phone' : s.unavailableReason;
+    const banner = !s.cameraInForeground ? 'Open the Photobooth app on the phone' : s.unavailableReason;
     $('banner').textContent = banner || '';
     $('banner').hidden = !banner;
     countdownEnd = s.countdownMs ? performance.now() + s.countdownMs : 0;

@@ -30,7 +30,7 @@ object PhotoFrame {
     private const val DIR = "photobooth/frames"
     private const val PREFIX = "frame-"
     private const val JPEG_QUALITY = 95
-    private val ALBUM = Environment.DIRECTORY_PICTURES + "/Janky Photobooth"
+    private val ALBUM = Environment.DIRECTORY_PICTURES + "/Photobooth"
     val NAME_REGEX = Regex("frame-[0-9]{1,20}")
 
     class Info(val name: String, val width: Int, val height: Int) {
