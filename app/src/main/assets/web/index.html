@@ -22,7 +22,7 @@
     <button data-s="0">Off</button><button data-s="2">2s</button><button data-s="3">3s</button><button data-s="5">5s</button>
   </div>
   <button id="capture" aria-label="Take photo"></button>
-  <button id="end">End session</button>
+  <button id="end" hidden>End session</button>
 </div>
 <div id="countdown" hidden></div>
 <div id="hold" class="chip" hidden>Hold still…</div>
@@ -33,6 +33,27 @@
     <button id="close">Close</button>
   </div>
 </div>
+<div id="share" hidden>
+  <div id="ending">
+    <div class="spinner"></div>
+    <h1>Uploading your photos…</h1>
+    <p id="left"></p>
+    <p id="endingHint"></p>
+  </div>
+  <div id="shared">
+    <img id="shareQr" alt="QR code for your photos">
+    <div>
+      <h1>Your photos are ready!</h1>
+      <ol>
+        <li>Take a photo of this QR code so you keep the link.</li>
+        <li>Download your pictures soon: they'll be deleted after a while.</li>
+      </ol>
+      <p id="sharedWarning"></p>
+      <button id="again">Let's go again</button>
+    </div>
+  </div>
+</div>
+<div id="notice" class="center" hidden></div>
 <div id="toast" class="chip" hidden></div>
 <div id="flash"></div>
 <script src="/app.js"></script>

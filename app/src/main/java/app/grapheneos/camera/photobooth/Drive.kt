@@ -39,6 +39,7 @@ object Drive {
     private const val FOLDER_MIME = "application/vnd.google-apps.folder"
     private const val FOLDER_NAME = "Photobooth"
     const val SESSION_FOLDER_MISSING = "Session folder is missing"
+    const val UNREACHABLE = "Could not reach Google. Is the phone online?"
 
     /** appProperties that mark what this app created, so a lost reply doesn't duplicate it. */
     private const val PROP_SESSION = "pbSession"
@@ -136,7 +137,7 @@ object Drive {
             GoogleHttp.postForm(DEVICE_CODE_URL, mapOf("client_id" to id, "scope" to SCOPE))
         } catch (e: IOException) {
             Log.w(TAG, "Could not reach Google", e)
-            throw DriveException("Could not reach Google. Is the phone online?")
+            throw DriveException(UNREACHABLE)
         }
         if (!r.ok) throw DriveException("Google refused: ${r.errorMessage()}")
         val deviceCode = r.json.optString("device_code")
@@ -355,7 +356,7 @@ object Drive {
             }
         } catch (e: IOException) {
             Log.w(TAG, "Could not reach Google", e)
-            throw DriveException("Could not reach Google. Is the phone online?")
+            throw DriveException(UNREACHABLE)
         }
         if (!r.ok && r.code != 404) {
             throw DriveException("Google Drive: ${r.errorMessage()}", r.code)
@@ -484,6 +485,26 @@ object Drive {
     /** Permanent, not to the trash. A file that's already gone is fine. */
     fun deleteFile(fileId: String) {
         driveCall { GoogleHttp.delete("$API/files/${GoogleHttp.encode(fileId)}", it) }
+    }
+
+    /** Makes the folder viewable by anyone with the link, and returns that link. */
+    fun shareFolder(folderId: String): String {
+        require(ID_REGEX.matches(folderId))
+        val url = "$API/files/${GoogleHttp.encode(folderId)}"
+        // repeating this is harmless: Drive keeps a single "anyone" permission
+        val permission = JSONObject()
+            .put("role", "reader")
+            .put("type", "anyone")
+            .put("allowFileDiscovery", false)
+        val shared = driveCall {
+            GoogleHttp.postJson("$url/permissions?fields=id", it, permission)
+        }
+        if (shared.code == 404) throw DriveException(SESSION_FOLDER_MISSING, 404)
+        val r = driveCall { GoogleHttp.get("$url?fields=webViewLink", it) }
+        if (r.code == 404) throw DriveException(SESSION_FOLDER_MISSING, 404)
+        return r.json.optString("webViewLink").ifEmpty {
+            throw DriveException("Unexpected reply from Google", 500)
+        }
     }
 
     private fun findFirst(query: String): String? {

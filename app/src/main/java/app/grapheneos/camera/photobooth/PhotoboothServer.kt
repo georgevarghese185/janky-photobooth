@@ -76,7 +76,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         get("/api/status", Role.GUEST) { status(it.auth!!.role) },
         get("/api/session", Role.GUEST) { json(PhotoboothSession.toJson()) },
         post("/api/capture", Role.GUEST) { capture() },
-        post("/api/session/end", Role.GUEST) { json(PhotoboothSession.end()) },
+        post("/api/session/end", Role.GUEST) { endSession() },
+        post("/api/session/next", Role.GUEST) { nextSession() },
+        get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr() },
         get("/api/photos/([^/]+)", Role.GUEST) { photo(it.match.groupValues[1]) },
         get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
         delete("/api/photos/([^/]+)", Role.GUEST) { deletePhoto(it.match.groupValues[1]) },
@@ -321,6 +323,26 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         error(statusFor(e.httpStatus), e.message ?: "Capture failed")
     }
 
+    private fun endSession(): Response = try {
+        json(RemoteCapture.endSession())
+    } catch (e: CaptureFailure) {
+        error(statusFor(e.httpStatus), e.message ?: "Could not end the session")
+    }
+
+    private fun nextSession(): Response =
+        if (PhotoboothSession.state() == PhotoboothSession.ENDING) {
+            error(Response.Status.CONFLICT, "Still uploading")
+        } else {
+            json(PhotoboothSession.next())
+        }
+
+    /** Only ever encodes the current session's link, never anything from the request. */
+    private fun shareQr(): Response {
+        val url = PhotoboothSession.shareUrl() ?: return notFound()
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
     private fun statusFor(code: Int): Response.IStatus = when (code) {
         409 -> Response.Status.CONFLICT
         503 -> Response.Status.SERVICE_UNAVAILABLE
@@ -353,6 +375,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     }
 
     private fun deletePhoto(id: String): Response = withPhoto(id) { photo ->
+        if (!PhotoboothSession.isActive()) {
+            return@withPhoto error(Response.Status.CONFLICT, "This session has ended")
+        }
         val sessionId = PhotoboothSession.currentId()
         try {
             SessionPhotos.delete(context, photo)

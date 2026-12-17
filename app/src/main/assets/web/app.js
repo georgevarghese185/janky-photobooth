@@ -56,6 +56,10 @@ async function poll() {
     // another tablet may be the one capturing
     if (phase === 'idle') $('hold').hidden = !s.capturing;
     if (s.session && s.session.revision !== shownRevision) refreshSession();
+    const upload = s.upload || {};
+    $('endingHint').textContent =
+      upload.state === 'waiting_for_drive' ? 'Waiting for Google Drive…' :
+      upload.state === 'retrying' ? 'Connection trouble, still trying…' : '';
   } catch (e) {
     $('info').textContent = '○ not live';
     showBanner('Phone unreachable, retrying…');
@@ -137,7 +141,8 @@ function stopCountdown() {
 }
 
 function onCapture() {
-  if (phase === 'capturing') return;
+  // the share screen covers the button, but just in case
+  if (phase === 'capturing' || sessionState !== 'active') return;
   if (phase === 'countdown') {
     stopCountdown();
     setPhase('idle');
@@ -195,6 +200,7 @@ async function refreshSession() {
   if (request !== latestRequest) return; // a newer answer is on its way
   shownRevision = data.revision;
   drawStrip(data.photos);
+  drawSession(data);
 }
 
 function drawStrip(photos) {
@@ -255,8 +261,77 @@ async function deleteViewed() {
   }
 }
 
+// ---- ending and sharing ----
+
+let sessionState = 'active';
+let shownShareId = null; // the session whose QR code is on screen
+let shownNotice = null;
+let againTimer, noticeTimer;
+
+function drawSession(data) {
+  sessionState = data.state || 'active';
+  const active = sessionState === 'active';
+  $('end').hidden = !active || data.photos.length === 0;
+  if (!active) {
+    closeViewer();
+    // another tablet ended the session
+    if (phase === 'countdown') {
+      stopCountdown();
+      setPhase('idle');
+    }
+  }
+  $('share').hidden = active;
+  $('ending').hidden = sessionState !== 'ending';
+  $('shared').hidden = sessionState !== 'shared';
+
+  if (sessionState === 'ending') {
+    const left = data.share.left;
+    $('left').textContent = left > 0 ? left + (left === 1 ? ' photo' : ' photos') + ' to go' : 'Almost done…';
+  } else if (sessionState === 'shared') {
+    const failed = data.share.failed;
+    $('sharedWarning').textContent = failed
+      ? failed + (failed === 1 ? ' photo' : ' photos') + " couldn't be uploaded." : '';
+    if (shownShareId !== data.id) {
+      shownShareId = data.id;
+      $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
+      lockAgain();
+    }
+  } else {
+    shownShareId = null;
+    clearInterval(againTimer);
+  }
+
+  if (data.notice && data.notice.text + data.id !== shownNotice) {
+    shownNotice = data.notice.text + data.id;
+    $('notice').textContent = data.notice.text;
+    $('notice').hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, data.notice.remainingMs);
+  }
+}
+
+/** Gives guests time to photograph the QR code before the button works. */
+function lockAgain() {
+  const button = $('again');
+  let n = 10;
+  const tick = () => {
+    button.disabled = n > 0;
+    button.textContent = n > 0 ? "Let's go again (" + n + ')' : "Let's go again";
+    if (n-- <= 0) clearInterval(againTimer);
+  };
+  clearInterval(againTimer);
+  tick();
+  againTimer = setInterval(tick, 1000);
+}
+
+async function again() {
+  $('again').disabled = true;
+  if (await send('POST', '/api/session/next', 'Could not start a new session')) refreshSession();
+  else $('again').disabled = false;
+}
+
 async function endSession() {
-  if (!confirm('End this session? The strip will be cleared.')) return;
+  if (!confirm('End this session and get the link to your photos?')) return;
   if (await send('POST', '/api/session/end', 'Could not end the session')) refreshSession();
 }
 
@@ -267,6 +342,8 @@ const saved = localStorage.getItem('pb.timer');
 setTimer(['0', '2', '3', '5'].includes(saved) ? Number(saved) : 3);
 $('capture').onclick = onCapture;
 $('end').onclick = endSession;
+$('again').onclick = again;
+$('notice').onclick = () => { $('notice').hidden = true; };
 $('delete').onclick = deleteViewed;
 $('close').onclick = closeViewer;
 $('viewer').onclick = e => { if (e.target === $('viewer') || e.target === $('full')) closeViewer(); };

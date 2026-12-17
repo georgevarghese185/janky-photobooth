@@ -50,6 +50,25 @@ button:disabled { opacity: 0.4; }
 #delete { background: #a1122a; }
 #toast { left: 50%; bottom: 284px; transform: translateX(-50%); z-index: 2; width: max-content; max-width: 80vw; font-size: 24px; background: rgba(176, 0, 32, 0.95); }
 
+/* end of session: upload progress, then the QR code */
+#share { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #111; text-align: center; }
+#share h1 { font-size: 40px; margin: 0 0 16px; }
+#share p { font-size: 24px; margin: 8px 0; }
+#shared { display: flex; align-items: center; gap: 48px; }
+#shared ol { text-align: left; font-size: 26px; line-height: 1.5; margin: 0 0 24px; padding-left: 1.2em; }
+#shareQr { width: min(70vh, 45vw); aspect-ratio: 1; background: #fff; border-radius: 12px; }
+#sharedWarning:empty { display: none; }
+#sharedWarning { color: #ffb4ab; }
+#again { font-size: 32px; padding: 20px 48px; background: #188038; }
+#again:disabled { background: rgba(60, 60, 60, 0.75); }
+@media (orientation: portrait) {
+  #shared { flex-direction: column; gap: 24px; }
+  #shareQr { width: min(80vw, 50vh); }
+}
+.spinner { width: 64px; height: 64px; margin: 0 auto 24px; border: 6px solid #444; border-top-color: #eee; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#notice { z-index: 2; background: rgba(30, 30, 30, 0.95); }
+
 /* login and admin: ordinary scrolling pages */
 body.page { overflow: auto; background: #111; padding: 24px; box-sizing: border-box; }
 .page a { color: #9cf; }

@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import app.grapheneos.camera.CameraMode
 import app.grapheneos.camera.CapturedItem
 import app.grapheneos.camera.ui.activities.MainActivity
+import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -27,6 +28,7 @@ object RemoteCapture {
     private const val AF_TIMEOUT_MS = 1000L
     private const val AF_AUTO_CANCEL_S = 3L
     private const val REQUEST_TIMEOUT_MS = 15_000L
+    private const val END_TIMEOUT_MS = 5_000L
 
     private val main = Handler(Looper.getMainLooper())
     private var activity: WeakReference<MainActivity>? = null
@@ -62,10 +64,41 @@ object RemoteCapture {
         }
     }
 
+    /**
+     * Called from a server thread. Ends the session on the main thread, so no capture can slip
+     * into a session that's ending.
+     */
+    fun endSession(): JSONObject {
+        val future = CompletableFuture<JSONObject>()
+        main.post {
+            if (inFlight) {
+                future.completeExceptionally(CaptureFailure(409, "A photo is being taken, try again"))
+            } else {
+                try {
+                    future.complete(PhotoboothSession.end())
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not end the session", e)
+                    future.completeExceptionally(e)
+                }
+            }
+        }
+        try {
+            return future.get(END_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            throw CaptureFailure(504, "The phone is busy, try again")
+        } catch (e: ExecutionException) {
+            throw e.cause as? CaptureFailure ?: CaptureFailure(500, "Could not end the session")
+        }
+    }
+
     /** Triggers AF, then shoots when it reports back or after AF_TIMEOUT_MS. */
     private fun start(future: CompletableFuture<SessionPhoto>) {
         if (inFlight) {
             future.completeExceptionally(CaptureFailure(409, "Already taking a photo"))
+            return
+        }
+        if (!PhotoboothSession.isActive()) {
+            future.completeExceptionally(CaptureFailure(409, "This session has ended"))
             return
         }
         val a = try {

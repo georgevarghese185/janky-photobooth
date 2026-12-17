@@ -2,6 +2,7 @@ package app.grapheneos.camera.photobooth
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
 import app.grapheneos.camera.CapturedItem
@@ -12,16 +13,32 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 data class SessionPhoto(val id: String, val uri: Uri, val takenAt: Long)
 
 /**
  * The current photobooth session, persisted so it survives app restarts.
- * Called from the server's threads and the main thread.
+ * Called from the server's threads, the main thread and the upload worker.
+ *
+ * A session goes from [ACTIVE] to [ENDING] (uploading, then sharing) to [SHARED] (the tablet shows
+ * the link), and then a new one starts.
  */
 object PhotoboothSession {
     private const val TAG = "PhotoboothSession"
     private const val PATH = "photobooth/session.json"
+
+    const val ACTIVE = "active"
+    const val ENDING = "ending"
+    const val SHARED = "shared"
+
+    private const val STALL_MS = 60_000L
+    private const val WATCH_EVERY_MS = 2_000L
+    private const val NOTICE_MS = 8_000L
+    private const val GIVE_UP_NOTICE = "We couldn't put your photos online just now. " +
+        "They're safe on the booth and will upload later. Ask the host for the link."
 
     /** Photo ids are CapturedItem date strings. Validate before lookup. */
     val PHOTO_ID_REGEX = Regex("[0-9_]{1,40}")
@@ -30,6 +47,16 @@ object PhotoboothSession {
     private var id = ""
     private var startedAt = 0L
     private val photos = mutableListOf<SessionPhoto>() // oldest first
+    private var state = ACTIVE
+    private var shareUrl: String? = null
+
+    // in memory only; times are elapsedRealtime
+    private var notice: String? = null
+    private var noticeAt = 0L
+    private var lastMark = -1L // the upload queue's progress, as last seen
+    private var lastProgressAt = 0L
+    private val watchdog = Executors.newSingleThreadScheduledExecutor()
+    private var watch: ScheduledFuture<*>? = null
 
     /**
      * Bumped on every change. In memory only; starts at the current time so a page never mistakes
@@ -81,15 +108,137 @@ object PhotoboothSession {
     }
 
     @Synchronized
+    fun isActive(): Boolean = state == ACTIVE
+
+    @Synchronized
+    fun state(): String = state
+
+    /** Null unless the current session is shared. */
+    @Synchronized
+    fun shareUrl(): String? = shareUrl.takeIf { state == SHARED }
+
+    /**
+     * Ends the session and queues sharing its folder. If Drive isn't connected, a new session
+     * starts at once, and the folder gets shared once Drive is back.
+     */
     fun end(): JSONObject {
-        newSession()
-        changed()
+        val connected = Drive.isConnected() // before taking the session lock
+        val ended: String
+        synchronized(this) {
+            if (state != ACTIVE) return toJson()
+            if (photos.isEmpty()) {
+                newSession()
+                changed()
+                return toJson()
+            }
+            ended = id
+            if (connected) {
+                state = ENDING
+                changed()
+                startWatch()
+            } else {
+                giveUp("Drive not connected")
+            }
+        }
+        UploadQueue.enqueueShare(ended) // outside the session lock
         return toJson()
+    }
+
+    /** Leaves the QR screen. */
+    @Synchronized
+    fun next(): JSONObject {
+        if (state == SHARED) {
+            newSession()
+            changed()
+        }
+        return toJson()
+    }
+
+    @Synchronized
+    fun shareReady(sessionId: String, url: String) {
+        if (sessionId != id || state != ENDING) return // a session that was given up on
+        state = SHARED
+        shareUrl = url
+        stopWatch()
+        changed()
+    }
+
+    @Synchronized
+    fun shareFailed(sessionId: String, message: String) {
+        if (sessionId == id && state == ENDING) giveUp("Sharing failed: $message")
+    }
+
+    /** Picks up a session that was ending when the app stopped. Needs the upload queue. */
+    fun resume() {
+        val ending: String
+        synchronized(this) {
+            if (state != ENDING) return
+            ending = id
+            startWatch()
+        }
+        UploadQueue.enqueueShare(ending)
     }
 
     /** For the tablet, so no URIs. */
     @Synchronized
-    fun toJson(): JSONObject = json(withUri = false).put("revision", revision)
+    fun toJson(): JSONObject {
+        val o = json(withUri = false).put("revision", revision).put("state", state)
+        if (state != ACTIVE) {
+            val share = UploadQueue.sessionProgress(id) // the lock order allows this
+            if (state == SHARED) share.put("url", shareUrl)
+            o.put("share", share)
+        }
+        val age = SystemClock.elapsedRealtime() - noticeAt
+        if (notice != null && age < NOTICE_MS) {
+            o.put("notice", JSONObject().put("text", notice).put("remainingMs", NOTICE_MS - age))
+        }
+        return o
+    }
+
+    // ---- giving up on a session that's ending ----
+
+    /** Starts a new session and tells the guests why. Lock held. */
+    private fun giveUp(reason: String) {
+        Log.w(TAG, "Giving up on sharing session $id: $reason")
+        notice = GIVE_UP_NOTICE
+        noticeAt = SystemClock.elapsedRealtime()
+        stopWatch()
+        newSession()
+        changed()
+    }
+
+    private fun startWatch() {
+        stopWatch()
+        lastMark = -1 // so the first check counts as progress
+        lastProgressAt = SystemClock.elapsedRealtime()
+        watch = watchdog.scheduleWithFixedDelay(
+            ::checkEnding, WATCH_EVERY_MS, WATCH_EVERY_MS, TimeUnit.MILLISECONDS
+        )
+    }
+
+    private fun stopWatch() {
+        watch?.cancel(false)
+        watch = null
+    }
+
+    private fun checkEnding() {
+        try {
+            val mark = UploadQueue.progressMark() // ask the queue before taking the session lock
+            val working = UploadQueue.isWorkingOnFirstTry()
+            synchronized(this) {
+                if (state != ENDING) return
+                val now = SystemClock.elapsedRealtime()
+                if (mark != lastMark || working) {
+                    lastMark = mark
+                    lastProgressAt = now
+                } else if (now - lastProgressAt >= STALL_MS) {
+                    giveUp("No upload progress for ${STALL_MS / 1000} s")
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Watchdog failed", t) // an exception would cancel the schedule
+        }
+    }
 
     @Synchronized
     fun summaryJson(): JSONObject = JSONObject()
@@ -108,7 +257,9 @@ object PhotoboothSession {
             }
             array.put(o)
         }
-        return JSONObject().put("id", id).put("startedAt", startedAt).put("photos", array)
+        val o = JSONObject().put("id", id).put("startedAt", startedAt).put("photos", array)
+        if (withUri) o.put("state", state).putOpt("shareUrl", shareUrl) // the saved version
+        return o
     }
 
     private fun changed() {
@@ -127,6 +278,8 @@ object PhotoboothSession {
             id = "$base-${n + 1}"
         }
         photos.clear()
+        state = ACTIVE
+        shareUrl = null
     }
 
     private fun file() = AtomicFile(File(appContext!!.filesDir, PATH))
@@ -157,5 +310,11 @@ object PhotoboothSession {
         startedAt = saved.getLong("startedAt")
         photos.clear()
         photos.addAll(loaded)
+        shareUrl = saved.optString("shareUrl").ifEmpty { null }
+        state = when (saved.optString("state")) {
+            ENDING -> ENDING
+            SHARED -> if (shareUrl != null) SHARED else ENDING
+            else -> ACTIVE
+        }
     }
 }

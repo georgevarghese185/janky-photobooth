@@ -57,8 +57,10 @@ Detailed steps: [docs/archive/phase-6-implementation.md](docs/archive/phase-6-im
 - **Verify:** photos show up in Drive live; delete removes them; airplane mode mid-session, then reconnect, and everything catches up.
 
 ### 7. End session + share QR
-- "End session": progress view until the session's queue drains → set "anyone with the link can view" → full-screen QR of the folder link with the guest instructions.
-- "Done" button returns to a fresh session.
+Detailed steps: [docs/archive/phase-7-implementation.md](docs/archive/phase-7-implementation.md).
+- "End session" (hidden while the strip is empty): progress view until the session's queue drains → set "anyone with the link can view" → full-screen QR of the folder link with the guest instructions.
+- No progress for 60 s, or Drive not connected: short guest message, then a fresh session; the old one keeps uploading and is shared later.
+- "Let's go again" button (enabled after 10 s) returns to a fresh session.
 - **Verify:** full guest flow; scan the QR with another phone and open the photos.
 
 ### 8. Hardening
