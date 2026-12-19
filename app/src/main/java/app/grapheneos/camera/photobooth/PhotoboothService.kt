@@ -58,6 +58,7 @@ class PhotoboothService : Service() {
         Auth.init(applicationContext)
         Drive.init(applicationContext)
         PhotoFilters.init(applicationContext)
+        PreviewMirror.init(applicationContext)
         UploadQueue.init(applicationContext) // needs both of the above
         PhotoboothSession.resume() // needs the queue
     }

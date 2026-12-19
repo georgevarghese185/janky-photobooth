@@ -224,7 +224,6 @@ body.split #capture .icon { width: 56px; height: 56px; }
 body.view #stage { position: fixed; inset: 0; }
 body.view #frame, body.view #frame::before { border-radius: 0; }
 body.view #frame::after { display: none; }
-body.view #live { transform: scaleX(-1); } /* guests see themselves as in a mirror */
 body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
 
 /* ---- login and admin: ordinary scrolling pages ---- */

@@ -62,7 +62,7 @@ async function poll() {
     }
 
     showFilters(s.filters, s.filter);
-    live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
+    showMirrored(st.mirrored);
     showFrame(s.frame, st.width, st.height);
     showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone' : st.unavailableReason);
 

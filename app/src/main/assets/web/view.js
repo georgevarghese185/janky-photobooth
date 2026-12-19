@@ -47,6 +47,7 @@ async function poll() {
     if (!r.ok) throw new Error(r.status);
     const s = await r.json();
     follow(s.viewer);
+    showMirrored(s.mirrored);
     showFrame(s.frame, s.width, s.height);
     const banner = !s.cameraInForeground ? 'Open the Photobooth app on the phone' : s.unavailableReason;
     $('banner').textContent = banner || '';

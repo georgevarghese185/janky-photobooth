@@ -211,6 +211,18 @@ $('filtersOn').onchange = async () => {
   else $('filtersOn').checked = !on;
 };
 
+async function loadMirror() {
+  const r = await call('GET', '/api/admin/mirror');
+  if (r) $('mirrorOn').checked = (await r.json()).enabled;
+}
+
+$('mirrorOn').onchange = async () => {
+  const on = $('mirrorOn').checked;
+  const r = await call('POST', '/api/admin/mirror/' + (on ? 'on' : 'off'));
+  if (r) $('mirrorOn').checked = (await r.json()).enabled;
+  else $('mirrorOn').checked = !on;
+};
+
 $('logout').onclick = async () => {
   if (await call('POST', '/api/logout')) toLogin();
 };
@@ -219,4 +231,5 @@ refresh();
 drive();
 loadFrame();
 loadFilters();
+loadMirror();
 setInterval(refresh, 10000);

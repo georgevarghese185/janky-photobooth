@@ -3,6 +3,13 @@
  * center-cropped to fill it, which is what the phone does to the photo.
  * Without a frame the preview has the video's shape.
  */
+/** Flips the preview and its frame together, so guests see themselves as in a mirror. */
+function showMirrored(on) {
+  const t = on ? 'scaleX(-1)' : '';
+  document.getElementById('live').style.transform = t;
+  document.getElementById('overlay').style.transform = t;
+}
+
 function showFrame(frame, width, height) {
   const box = document.getElementById('frame');
   const overlay = document.getElementById('overlay');
