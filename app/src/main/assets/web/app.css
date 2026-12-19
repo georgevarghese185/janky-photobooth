@@ -128,6 +128,9 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 #viewerThumbs .thumb.current { border-color: var(--secondary); }
 .foot { display: flex; justify-content: center; gap: 12px; }
 #viewer .foot { border-top: 1px solid var(--outline-variant); padding-top: 12px; }
+#viewer.scrim { padding: 12px; }
+#viewer .modal { width: 100%; height: 100%; max-height: none; padding: 16px; gap: 12px; }
+#viewer .photo { flex: 1; height: auto; min-height: 0; }
 .modal.small { width: min(440px, 100vw - 48px); padding: 24px; text-align: center; }
 .modal.small p { margin: 0; font-size: 16px; line-height: 22px; color: var(--variant); }
 #dialog { z-index: 3; }

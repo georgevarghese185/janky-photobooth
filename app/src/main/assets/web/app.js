@@ -357,13 +357,15 @@ function showPhoto(id) {
     thumb.classList.toggle('current', current);
     if (current && changed) thumb.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
-  document.querySelectorAll('#viewer .prev, #viewer .next').forEach(b => { b.disabled = photos.length < 2; });
+  document.querySelectorAll('#viewer .prev').forEach(b => { b.disabled = index <= 0; });
+  document.querySelectorAll('#viewer .next').forEach(b => { b.disabled = index >= photos.length - 1; });
 }
 
-/** Wraps around at both ends. */
+/** Stops at both ends. */
 function step(by) {
   const index = photos.findIndex(p => p.id === viewedId);
-  if (index >= 0) showPhoto(photos[(index + by + photos.length) % photos.length].id);
+  const to = index + by;
+  if (index >= 0 && to >= 0 && to < photos.length) showPhoto(photos[to].id);
 }
 
 /** Keeps the gallery up to date. If its photo was deleted, shows the one that took its place. */
