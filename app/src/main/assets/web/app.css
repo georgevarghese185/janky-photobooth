@@ -38,15 +38,18 @@ button.round { width: 48px; padding: 0; flex: none; }
 body.booth { overflow: hidden; user-select: none; }
 .card { background: var(--container); border: 1px solid var(--outline-variant); border-radius: 20px; box-sizing: border-box; }
 
-header { position: fixed; top: 0; left: 0; right: 0; height: 72px; display: flex; justify-content: flex-end; align-items: center; padding: 0 32px; background: linear-gradient(rgba(255, 255, 255, 0.12), transparent); pointer-events: none; }
+header { position: fixed; top: 0; left: 0; right: 0; z-index: 3; height: 56px; display: flex; justify-content: flex-end; align-items: center; padding: 0 32px 0 0; pointer-events: none; }
 header button { pointer-events: auto; font-size: 13px; }
 
-main { position: fixed; inset: 72px 0 0; display: none; }
+main { position: fixed; inset: 56px 0 0; display: none; }
+body[data-screen=booth] main { inset: 0; }
+body[data-screen=booth] header { height: auto; top: 16px; right: 36px; left: auto; padding: 0; }
+body[data-screen=booth] header button { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); }
 body[data-screen=welcome] #camera, body[data-screen=booth] #camera { display: grid; }
 body[data-screen=ending] #ending, body[data-screen=shared] #shared { display: flex; }
 
 /* The preview fills #stage without being cropped. --ar is set from the stream's size. */
-#stage { container-type: size; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+#stage { position: relative; container-type: size; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
 #frame { position: relative; width: min(100cqw, 100cqh * var(--ar, 4 / 3)); aspect-ratio: var(--ar, 4 / 3); border-radius: 24px; overflow: hidden; background: var(--low); }
 #frame::before, #frame::after { content: ''; position: absolute; pointer-events: none; z-index: 1; }
 #frame::before { inset: 0; border: 1px solid var(--outline-variant); border-radius: 24px; }
@@ -74,7 +77,7 @@ body[data-screen=welcome] #dock, body[data-screen=booth] #welcome { display: non
 .big { width: 100%; min-height: 52px; font-family: var(--display); font-size: 18px; }
 
 /* booth: preview above the dock */
-body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 48px; padding: 36px 48px 20px; }
+body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 20px; padding: 20px 20px 16px; }
 #dock { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px 20px; }
 #timer { justify-self: start; display: flex; align-items: center; gap: 4px; }
 #timer span { margin-right: 6px; font-size: 12px; color: var(--variant); }
@@ -182,7 +185,7 @@ figcaption.partial { color: var(--error); }
   .tip { text-align: left; }
 }
 @media (max-width: 900px) {
-  body.booth[data-screen=booth] #camera { padding: 8px 16px 16px; gap: 16px; }
+  body.booth[data-screen=booth] #camera { padding: 4px 12px 12px; gap: 12px; }
   #dock { grid-template-columns: 1fr auto; justify-items: center; }
   #capture { grid-row: 1; grid-column: 1 / -1; }
 }
