@@ -183,7 +183,7 @@ object PhotoboothPreview {
             val now = image.imageInfo.timestamp
             if (now - lastFrameNs < minFrameIntervalNs) return
             lastFrameNs = now
-            val jpeg = encoder.encode(image)
+            val jpeg = encoder.encode(image, PhotoFilters.current)
             FrameBus.publish(jpeg, image.width, image.height)
         } catch (e: Exception) {
             Log.e(TAG, "Frame encode failed", e)

@@ -89,6 +89,20 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         get("/api/frame\\.jpg", Role.GUEST) { singleFrame() },
         get("/api/status", Role.GUEST) { status(it.auth!!.role) },
         get("/api/session", Role.GUEST) { json(PhotoboothSession.toJson()) },
+        get("/api/admin/filters", Role.ADMIN) { filtersInfo() },
+        post("/api/admin/filters/(on|off)", Role.ADMIN) {
+            PhotoFilters.setEnabled(it.match.groupValues[1] == "on")
+            filtersInfo()
+        },
+        post("/api/filter/([a-z0-9]{1,16})", Role.GUEST) {
+            val f = PhotoFilters.byId(it.match.groupValues[1])
+            if (f == null) {
+                notFound()
+            } else {
+                PhotoFilters.current = f
+                noContent()
+            }
+        },
         post("/api/capture", Role.GUEST) { capture() },
         post("/api/session/end", Role.GUEST) { endSession() },
         post("/api/session/next", Role.GUEST) { nextSession() },
@@ -334,6 +348,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         error(Response.Status.CONFLICT, e.message ?: "Google Drive failed")
     }
 
+    private fun filtersInfo() = json(JSONObject().put("enabled", PhotoFilters.enabled))
+
     private fun overlayInfo(): Response {
         val info = PhotoFrame.current(context)?.let { PhotoFrame.info(context, it) }
         return json(JSONObject().put("frame", info?.toJson() ?: JSONObject.NULL))
@@ -578,6 +594,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)
             put("frame", frameJson())
+            put("filter", PhotoFilters.current.id)
+            put("filters", PhotoFilters.listJson())
         }
         return json(json)
     }

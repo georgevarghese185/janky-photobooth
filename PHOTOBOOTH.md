@@ -72,6 +72,15 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - A session keeps the frame its first photo was taken with; a change applies from the next session.
 - If framing fails, the unframed photo is used.
 
+## Filters
+
+- Built-in looks (Original, B&W, Sepia, Warm, Cool, Vivid, Fade, Soft, Film, Cinema, Dreamy, Comic), picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
+- Each look is defined once (colour matrix, brightness curve, tint by brightness, glow, outlines, vignette, grain) in `PhotoFilters.kt`. The tablet stream applies it to each frame (`LiveFilter`, in YUV); saved photos get it at full resolution (`FilterRender`). The phone's own screen doesn't show it.
+- The filter in effect when the photo is saved is used. Like a frame, it makes an edited copy: the phone keeps the original, and the session gallery and Drive get the copy. The frame goes on top of the filter.
+- Admin page: "Allow filters" switch (on by default). Off hides the picker and makes every preview frame and photo Original.
+- The picker is disabled during a countdown or capture. If filtering fails, the unfiltered photo is used.
+- Grain differs frame to frame and is sized relative to the image, so the photo's grain won't match the preview pixel for pixel.
+
 ## Google Drive auth (admin page)
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
 - Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.

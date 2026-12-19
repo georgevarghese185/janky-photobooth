@@ -21,6 +21,7 @@
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5.500"/><circle cx="15" cy="10" r="5.500"/><circle cx="12" cy="15" r="5.500"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.500-5.400M7.500 3v4h4"/></symbol>
 </svg>
 
@@ -45,9 +46,13 @@
   </section>
 
   <section id="dock" class="card">
+    <div id="filters" role="radiogroup" aria-label="Filter" hidden></div>
+    <div id="tools">
     <div id="timer">
       <span>Timer</span>
       <button data-s="0">Off</button><button data-s="2">2s</button><button data-s="3">3s</button><button data-s="5">5s</button>
+    </div>
+    <button id="filterBtn" aria-haspopup="true" aria-expanded="false"><svg class="icon"><use href="#i-filter"/></svg><span class="label">Filters</span><b id="filterName">Original</b></button>
     </div>
     <button id="capture" aria-label="Take photo"><svg class="icon"><use href="#i-camera"/></svg></button>
     <div id="actions">

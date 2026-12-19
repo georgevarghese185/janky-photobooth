@@ -197,15 +197,16 @@ object RemoteCapture {
         // activity. inFlight stays true, so the session can't end under it.
         val context = appContext!!
         val frame = PhotoboothSession.frameName()
-        if (frame == null) {
+        val filter = PhotoFilters.current.takeIf { it !== PhotoFilters.NONE }
+        if (frame == null && filter == null) {
             addToSession(future, item, null, null)
             return
         }
         framer.execute {
             val framed = try {
-                PhotoFrame.apply(context, item.uri, frame, "PB_${item.dateString}.jpg")
-            } catch (e: Throwable) { // out of memory too: an unframed photo beats a lost one
-                Log.e(TAG, "Could not add the frame", e)
+                PhotoFrame.apply(context, item.uri, frame, filter, "PB_${item.dateString}.jpg")
+            } catch (e: Throwable) { // out of memory too: an unedited photo beats a lost one
+                Log.e(TAG, "Could not add the frame or filter", e)
                 null
             }
             main.post { addToSession(future, item, frame, framed) }

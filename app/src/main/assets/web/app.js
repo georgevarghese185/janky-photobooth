@@ -61,6 +61,7 @@ async function poll() {
       $('taken').hidden = false;
     }
 
+    showFilters(s.filters, s.filter);
     live.style.transform = st.mirrored ? 'scaleX(-1)' : '';
     showFrame(s.frame, st.width, st.height);
     showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone' : st.unavailableReason);
@@ -78,6 +79,64 @@ async function poll() {
     showBanner('Phone unreachable, retrying…');
   }
   setTimeout(poll, 2000);
+}
+
+// ---- filters ----
+
+let filterList = '';
+let filterId = null;
+
+/** The phone owns the choice, so every screen shows what it reports. */
+function showFilters(list, current) {
+  const box = $('filters');
+  if (!list) return;
+  $('filterBtn').hidden = !list.length;
+  if (!list.length) {
+    filterList = '';
+    box.hidden = true;
+    return;
+  }
+  const name = (list.find(f => f.id === current) || list[0]).name;
+  $('filterName').textContent = name;
+  $('filterBtn').title = 'Filter: ' + name;
+  const key = list.map(f => f.id).join();
+  if (key !== filterList) {
+    filterList = key;
+    box.replaceChildren(...list.map(f => {
+      const b = document.createElement('button');
+      b.textContent = f.name;
+      b.dataset.id = f.id;
+      b.setAttribute('role', 'radio');
+      b.onclick = () => setFilter(f.id);
+      return b;
+    }));
+  }
+  filterId = current;
+  box.querySelectorAll('button').forEach(b => {
+    const on = b.dataset.id === current;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-checked', on);
+    b.disabled = phase !== 'idle';
+  });
+}
+
+function toggleFilters(open) {
+  if (open === undefined) open = $('filters').hidden;
+  $('filters').hidden = !open || !filterList;
+  $('filterBtn').setAttribute('aria-expanded', !$('filters').hidden);
+}
+
+async function setFilter(id) {
+  if (phase !== 'idle' || id === filterId) return;
+  if (await send('POST', '/api/filter/' + id, 'Could not change the filter')) {
+    filterId = id;
+    $('filterName').textContent = filterList ? ($('filters').querySelector(`[data-id="${id}"]`)?.textContent || '') : '';
+    document.querySelectorAll('#filters button').forEach(b => {
+      const on = b.dataset.id === id;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-checked', on);
+    });
+  }
 }
 
 // ---- helpers ----
@@ -138,6 +197,9 @@ function setTimer(seconds) {
 function setPhase(next) {
   phase = next;
   timerButtons.forEach(b => { b.disabled = next !== 'idle'; });
+  document.querySelectorAll('#filters button').forEach(b => { b.disabled = next !== 'idle'; });
+  $('filterBtn').disabled = next !== 'idle';
+  if (next !== 'idle') toggleFilters(false);
   $('end').disabled = next !== 'idle';
   $('capture').disabled = next === 'capturing';
 }
@@ -480,6 +542,8 @@ async function leave() {
 timerButtons.forEach(b => { b.onclick = () => setTimer(Number(b.dataset.s)); });
 const saved = localStorage.getItem('pb.timer');
 setTimer(['0', '2', '3', '5'].includes(saved) ? Number(saved) : 3);
+$('filterBtn').onclick = e => { e.stopPropagation(); toggleFilters(); };
+document.addEventListener('click', e => { if (!$('filters').contains(e.target)) toggleFilters(false); });
 $('start').onclick = start;
 $('capture').onclick = onCapture;
 $('stack').onclick = () => openViewer(photos.length && photos[photos.length - 1].id);

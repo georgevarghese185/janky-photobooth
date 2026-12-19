@@ -118,29 +118,39 @@ object PhotoFrame {
         return Rect(left, top, left + w, top + h)
     }
 
-    /** Saves a framed copy of [photo] to the phone's gallery. The photo itself isn't changed. */
-    fun apply(context: Context, photo: Uri, frameName: String, displayName: String): Uri {
-        val frameFile = file(context, frameName)
-        val frameInfo = info(context, frameName) ?: throw IOException("The frame is gone")
+    /**
+     * Saves an edited copy of [photo] to the phone's gallery: with [filter] applied and/or [frameName]
+     * on top. The photo itself isn't changed.
+     */
+    fun apply(
+        context: Context, photo: Uri, frameName: String?, filter: PhotoFilter?, displayName: String,
+    ): Uri {
+        val frameFile = frameName?.let { file(context, it) }
+        val frameInfo = frameName?.let { info(context, it) ?: throw IOException("The frame is gone") }
 
         // ImageDecoder applies the EXIF orientation, so this is the photo as it's seen
         val source = ImageDecoder.createSource(context.contentResolver, photo)
-        val result = ImageDecoder.decodeBitmap(source) { decoder, header, _ ->
+        var result = ImageDecoder.decodeBitmap(source) { decoder, header, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
-            decoder.crop = cropFor(
-                header.size.width, header.size.height, frameInfo.width, frameInfo.height
-            )
+            if (frameInfo != null) {
+                decoder.crop = cropFor(
+                    header.size.width, header.size.height, frameInfo.width, frameInfo.height
+                )
+            }
         }
         val temp = File.createTempFile("framed", ".jpg", context.cacheDir)
         try {
-            val frame = ImageDecoder.decodeBitmap(ImageDecoder.createSource(frameFile)) { decoder, _, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (filter != null) result = FilterRender.render(result, filter) // under the frame
+            if (frameFile != null) {
+                val frame = ImageDecoder.decodeBitmap(ImageDecoder.createSource(frameFile)) { decoder, _, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                Canvas(result).drawBitmap(
+                    frame, null, Rect(0, 0, result.width, result.height), Paint(Paint.FILTER_BITMAP_FLAG)
+                )
+                frame.recycle()
             }
-            Canvas(result).drawBitmap(
-                frame, null, Rect(0, 0, result.width, result.height), Paint(Paint.FILTER_BITMAP_FLAG)
-            )
-            frame.recycle()
             temp.outputStream().use {
                 if (!result.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) {
                     throw IOException("Could not encode the framed photo")

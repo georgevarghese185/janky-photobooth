@@ -199,6 +199,18 @@ $('removeFrame').onclick = async () => {
   if (r) showFrame((await r.json()).frame);
 };
 
+async function loadFilters() {
+  const r = await call('GET', '/api/admin/filters');
+  if (r) $('filtersOn').checked = (await r.json()).enabled;
+}
+
+$('filtersOn').onchange = async () => {
+  const on = $('filtersOn').checked;
+  const r = await call('POST', '/api/admin/filters/' + (on ? 'on' : 'off'));
+  if (r) $('filtersOn').checked = (await r.json()).enabled;
+  else $('filtersOn').checked = !on;
+};
+
 $('logout').onclick = async () => {
   if (await call('POST', '/api/logout')) toLogin();
 };
@@ -206,4 +218,5 @@ $('logout').onclick = async () => {
 refresh();
 drive();
 loadFrame();
+loadFilters();
 setInterval(refresh, 10000);

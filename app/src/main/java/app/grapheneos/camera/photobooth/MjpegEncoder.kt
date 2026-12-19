@@ -11,7 +11,9 @@ class MjpegEncoder(private val quality: Int = 70) {
     private var nv21 = ByteArray(0)
     private val out = ByteArrayOutputStream(256 * 1024)
 
-    fun encode(image: ImageProxy): ByteArray {
+    private val liveFilter = LiveFilter()
+
+    fun encode(image: ImageProxy, filter: PhotoFilter = PhotoFilters.NONE): ByteArray {
         val w = image.width
         val h = image.height
         val needed = w * h * 3 / 2
@@ -44,6 +46,8 @@ class MjpegEncoder(private val quality: Int = 70) {
                 nv21[pos++] = uBuf.get(row * uRowStride + col * uPixStride)
             }
         }
+
+        liveFilter.apply(nv21, w, h, filter)
 
         out.reset()
         YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), quality, out)
