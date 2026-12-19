@@ -56,12 +56,65 @@ async function poll() {
     if (s.capturing && !capturing) flash();
     capturing = s.capturing;
     $('hold').hidden = !capturing;
+    showGallery(s.gallery);
+    if (s.revision !== shownRevision) refreshSession();
   } catch (e) {
     $('banner').textContent = 'Phone unreachable, retryingâ€¦';
     $('banner').hidden = false;
     countdownEnd = 0;
   }
   setTimeout(poll, 300);
+}
+
+// ---- what the controller is showing: its gallery, the upload progress, the QR code ----
+
+let shownRevision = null;
+let shownShareId = null;
+let galleryId = null;
+
+function showGallery(id) {
+  if (id === galleryId) return;
+  galleryId = id;
+  $('gallery').hidden = !id;
+  if (id) $('full').src = '/api/photos/' + id;
+  else $('full').removeAttribute('src');
+}
+
+async function refreshSession() {
+  let data;
+  try {
+    const r = await fetch('/api/session', {cache: 'no-store'});
+    if (!r.ok) return;
+    data = await r.json();
+  } catch (e) {
+    return; // the next poll tries again
+  }
+  shownRevision = data.revision;
+  const state = data.state || 'active';
+  document.body.dataset.screen = state === 'active' ? 'booth' : state;
+  const photos = data.photos;
+  const done = photos.filter(p => p.upload === 'done').length;
+  if (state === 'ending') {
+    const left = photos.length - done - photos.filter(p => p.upload === 'failed').length;
+    $('left').textContent = left > 0
+      ? 'Hang tight! Waiting for ' + left + ' remaining ' + (left === 1 ? 'photo' : 'photos')
+        + ' to upload before your QR code is ready.'
+      : 'Almost done…';
+    $('uploaded').textContent = done + ' of ' + photos.length + ' uploaded';
+    $('fill').style.width = (photos.length ? 100 * done / photos.length : 0) + '%';
+  }
+  if (state === 'shared') {
+    const all = done === photos.length;
+    $('sharedCount').textContent = !all ? done + ' of ' + photos.length + ' photos uploaded'
+      : photos.length === 1 ? 'Your photo is uploaded' : 'All ' + photos.length + ' photos uploaded';
+    $('sharedCount').classList.toggle('partial', !all);
+    if (shownShareId !== data.id) {
+      shownShareId = data.id;
+      $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
+    }
+  } else {
+    shownShareId = null;
+  }
 }
 
 function flash() {

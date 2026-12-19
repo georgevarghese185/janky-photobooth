@@ -216,6 +216,13 @@ body.split[data-screen=booth] #camera { grid-template-columns: minmax(0, 640px);
 body.split #dock { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 32px; padding: 32px 20px; }
 body.split #tools, body.split #actions { justify-self: center; }
 body.split #capture { grid-row: 1; grid-column: 1; width: 160px; height: 160px; }
+body.split #viewer .modal { justify-content: center; }
+body.split #viewer .photo { display: none; }
+body.split #viewer .foot { border-top: 0; }
+body.split #shared figure, body.split #endingThumbs, body.split #shared .tip { display: none; }
+#splitNote { display: none; margin: 18px 0; color: var(--variant); }
+body.split #splitNote { display: block; }
+body.split #shared .card { flex-direction: column; text-align: center; width: min(460px, 100%); }
 body.split #capture .icon { width: 56px; height: 56px; }
 
 /* ---- viewfinder screen ---- */
@@ -223,6 +230,16 @@ body.split #capture .icon { width: 56px; height: 56px; }
 body.view #stage { position: fixed; inset: 0; }
 body.view #frame, body.view #frame::before { border-radius: 0; }
 body.view #frame::after { display: none; }
+body.view #gallery { z-index: 2; padding: 0; background: #000; backdrop-filter: none; }
+body.view #full { width: 100%; height: 100%; object-fit: contain; }
+body.view[data-screen=ending] #stage, body.view[data-screen=shared] #stage { display: none; }
+body.view main { inset: 0; }
+body.view #ending, body.view #shared { padding: 0 24px; }
+body.view #shared .card { width: min(1100px, 100%); gap: 56px; padding: 56px; }
+body.view .qr { width: min(46vh, 40vw); }
+body.view #shared h1 { font-size: 48px; line-height: 1.1; }
+body.view #shared .tip { font-size: 20px; }
+body.view #sharedCount { font-size: 18px; }
 body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
 
 /* ---- login and admin: ordinary scrolling pages ---- */

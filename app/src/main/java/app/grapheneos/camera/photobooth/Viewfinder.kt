@@ -8,12 +8,29 @@ import android.os.SystemClock
  */
 object Viewfinder {
     private const val TIMEOUT_MS = 5_000L
+    private const val GALLERY_TIMEOUT_MS = 6_000L
 
     @Volatile
     private var seenAtMs = 0L
 
     @Volatile
     private var countdownEndsAtMs = 0L
+
+    @Volatile
+    private var galleryId: String? = null
+
+    @Volatile
+    private var galleryAtMs = 0L
+
+    /** The photo the controller has open in its gallery, for the second screen to show. */
+    fun gallery(): String? =
+        galleryId?.takeIf { SystemClock.elapsedRealtime() - galleryAtMs < GALLERY_TIMEOUT_MS }
+
+    /** The controller repeats this while its gallery is open, so a closed tab doesn't leave a photo up. */
+    fun showGallery(id: String?) {
+        galleryId = id
+        galleryAtMs = SystemClock.elapsedRealtime()
+    }
 
     val present: Boolean
         get() = seenAtMs != 0L && SystemClock.elapsedRealtime() - seenAtMs < TIMEOUT_MS

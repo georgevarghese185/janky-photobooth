@@ -84,6 +84,11 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             Viewfinder.startCountdown(it.match.groupValues[1].toInt())
             noContent()
         },
+        post("/api/view/gallery/([^/]+)", Role.GUEST) {
+            Viewfinder.showGallery(it.match.groupValues[1])
+            noContent()
+        },
+        delete("/api/view/gallery", Role.GUEST) { Viewfinder.showGallery(null); noContent() },
         delete("/api/countdown", Role.GUEST) { Viewfinder.cancelCountdown(); noContent() },
         get("/stream", Role.GUEST) { stream(it) },
         get("/api/frame\\.jpg", Role.GUEST) { singleFrame() },
@@ -419,6 +424,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 .put("height", FrameBus.latestFrame?.height ?: JSONObject.NULL)
                 .put("countdownMs", Viewfinder.countdownMs() ?: JSONObject.NULL)
                 .put("capturing", RemoteCapture.inFlight)
+                .put("gallery", Viewfinder.gallery() ?: JSONObject.NULL)
+                .put("revision", PhotoboothSession.revision)
                 .put("frame", frameJson())
                 .put("mirrored", PreviewMirror.enabled)
                 .put("cameraInForeground", PhotoboothService.cameraInForeground)

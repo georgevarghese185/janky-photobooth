@@ -25,6 +25,7 @@ live.onerror = () => {
 function setSplit(on) {
   split = on;
   document.body.classList.toggle('split', on);
+  if (on && viewedId) shareGallery(viewedId);
   if (!on) return connect();
   takenOver = false;
   $('taken').hidden = true;
@@ -61,6 +62,7 @@ async function poll() {
       $('taken').hidden = false;
     }
 
+    if (split && viewedId) shareGallery(viewedId); // keeps it up there while this stays open
     showFilters(s.filters, s.filter);
     showMirrored(st.mirrored);
     showFrame(s.frame, st.width, st.height);
@@ -401,9 +403,15 @@ function openViewer(id) {
   showPhoto(id);
 }
 
+/** Mirrors the open photo onto the viewfinder screen, if there is one. Errors don't matter there. */
+function shareGallery(id) {
+  fetch('/api/view/gallery' + (id ? '/' + id : ''), {method: id ? 'POST' : 'DELETE'}).catch(() => {});
+}
+
 function showPhoto(id) {
   const changed = id !== viewedId;
   viewedId = id;
+  if (changed && split) shareGallery(id);
   if (changed) $('full').src = photoUrl(id);
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
@@ -441,6 +449,7 @@ function drawViewer(previous) {
 }
 
 function closeViewer() {
+  if (viewedId && split) shareGallery(null);
   viewedId = null;
   $('viewer').hidden = true;
   $('full').removeAttribute('src');

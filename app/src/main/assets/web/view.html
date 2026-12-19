@@ -6,10 +6,42 @@
 <title>Photobooth viewfinder</title>
 <link rel="stylesheet" href="/app.css">
 </head>
-<body class="booth view">
+<body class="booth view" data-screen="booth">
+<svg xmlns="http://www.w3.org/2000/svg" hidden>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-spin" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+</svg>
 <div id="stage">
   <div id="frame"><img id="live" alt="Live camera preview"><img id="overlay" alt="" hidden></div>
 </div>
+<div id="gallery" class="scrim" hidden><img id="full" alt=""></div>
+<main id="ending">
+  <section class="card">
+    <div class="ring"><svg class="icon spin"><use href="#i-spin"/></svg></div>
+    <h1>Finishing your uploads…</h1>
+    <p id="left"></p>
+    <div id="progress">
+      <div><span>Uploading session photos</span><span id="uploaded"></span></div>
+      <div class="track"><div id="fill"></div></div>
+    </div>
+  </section>
+</main>
+<main id="shared">
+  <section class="card">
+    <figure>
+      <div class="qr"><img id="shareQr" alt="QR code for your photos"></div>
+      <figcaption id="sharedCount"></figcaption>
+    </figure>
+    <div>
+      <h1>Your photos are ready!</h1>
+      <div class="tip">
+        <span class="dot coral"><svg class="icon"><use href="#i-camera"/></svg></span>
+        <p><b>Take a photo of this QR code so you don't lose your link!</b><br>
+          <small>(Pictures will be deleted in a few days)</small></p>
+      </div>
+    </div>
+  </section>
+</main>
 <button id="fullscreen" class="pill">Fullscreen</button>
 <div id="banner" role="alert" hidden></div>
 <div id="taken" class="modal small floating" hidden>
