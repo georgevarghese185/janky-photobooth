@@ -257,12 +257,56 @@ async function shoot() {
   void flash.offsetWidth; // restarts the animation
   flash.classList.add('on');
   $('hold').hidden = false;
+  const snapshot = snapPreview();
+  const before = photos.length; // taken before sending: the status poll can add the photo first
   try {
-    if (await send('POST', '/api/capture', 'Capture failed')) refreshSession();
+    if (await send('POST', '/api/capture', 'Capture failed')) {
+      await refreshSession();
+      if (snapshot && photos.length > before) flyToStack(snapshot);
+    }
   } finally {
     $('hold').hidden = true;
     setPhase('idle');
   }
+}
+
+/** A still of the preview as it is now, for the shrink-to-Review animation. Null if it can't be had. */
+function snapPreview() {
+  const live = $('live');
+  if (!live.naturalWidth) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = live.naturalWidth;
+    canvas.height = live.naturalHeight;
+    canvas.getContext('2d').drawImage(live, 0, 0);
+    const mirror = getComputedStyle(live).transform;
+    if (mirror && mirror !== 'none') canvas.style.transform = mirror;
+    return canvas;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Shrinks the just-taken picture from the preview down onto the Review button. */
+function flyToStack(canvas) {
+  const target = document.querySelector('#latest .thumb:last-child') || $('stack');
+  const from = $('frame').getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  if (!to.width || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const style = {
+    position: 'fixed', zIndex: 6, pointerEvents: 'none', objectFit: 'cover', margin: 0,
+    left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px',
+    borderRadius: '24px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+  };
+  Object.assign(canvas.style, style);
+  document.body.appendChild(canvas);
+  target.style.visibility = 'hidden';
+  const done = () => { canvas.remove(); target.style.visibility = ''; };
+  canvas.animate([
+    {left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', borderRadius: '24px', opacity: 1, offset: 0},
+    {opacity: 1, offset: 0.85},
+    {left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: '8px', opacity: 0.9, offset: 1},
+  ], {duration: 650, delay: 150, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'both'}).onfinish = done;
 }
 
 // ---- session: which screen, and the photos on it ----
