@@ -39,7 +39,7 @@
     <ol>
       <li><span class="dot coral"><svg class="icon"><use href="#i-play"/></svg></span>Start your session</li>
       <li><span class="dot mint"><svg class="icon"><use href="#i-camera"/></svg></span>Take some pictures</li>
-      <li><span class="dot"><svg class="icon"><use href="#i-qr"/></svg></span>End session to get your QR code</li>
+      <li><span class="dot"><svg class="icon"><use href="#i-qr"/></svg></span>Review and download to get your QR code</li>
       <li><span class="dot"><svg class="icon"><use href="#i-download"/></svg></span>Scan the code to download all your photos</li>
     </ol>
     <button id="start" class="pill primary big"><svg class="icon"><use href="#i-camera"/></svg>Start session</button>
@@ -58,9 +58,8 @@
     <div id="actions">
       <button id="stack" hidden>
         <span id="latest"></span>
-        <span><b id="count"></b><small>View all</small></span>
+        <span><b id="count"></b><small>Review</small></span>
       </button>
-      <button id="end" class="pill" hidden>End session</button>
     </div>
   </section>
 </main>
@@ -118,6 +117,8 @@
     </div>
     <div class="foot">
       <button id="delete" class="pill danger"><svg class="icon"><use href="#i-trash"/></svg>Delete photo</button>
+      <button id="more" class="pill"><svg class="icon"><use href="#i-camera"/></svg>Take more</button>
+      <button id="end" class="pill primary"><svg class="icon"><use href="#i-download"/></svg>Download pictures</button>
     </div>
   </div>
 </div>

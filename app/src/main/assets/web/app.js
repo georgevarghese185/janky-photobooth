@@ -388,7 +388,6 @@ function syncThumbs(container, list, tag, onclick) {
 function drawStack() {
   const any = photos.length > 0;
   $('stack').hidden = !any;
-  $('end').hidden = !any;
   $('count').textContent = plural(photos.length);
   syncThumbs($('latest'), photos.slice(-1), 'span');
 }
@@ -535,9 +534,10 @@ async function again() {
 }
 
 async function endSession() {
-  if (!await ask('All done?', "You'll get a QR code for your photos. You can't add more after this.",
-      'End session', 'Keep shooting')) return;
-  if (await send('POST', '/api/session/end', 'Could not end the session')) refreshSession();
+  if (await send('POST', '/api/session/end', 'Could not end the session')) {
+    closeViewer();
+    refreshSession();
+  }
 }
 
 async function leave() {
@@ -562,6 +562,7 @@ $('again').onclick = again;
 $('notice').onclick = () => { $('notice').hidden = true; };
 $('delete').onclick = deleteViewed;
 $('close').onclick = closeViewer;
+$('more').onclick = closeViewer;
 $('viewer').onclick = e => { if (e.target === $('viewer')) closeViewer(); };
 document.querySelectorAll('#viewer .prev').forEach(b => { b.onclick = () => step(-1); });
 document.querySelectorAll('#viewer .next').forEach(b => { b.onclick = () => step(1); });
