@@ -203,6 +203,7 @@ function setPhase(next) {
   $('filterBtn').disabled = next !== 'idle';
   if (next !== 'idle') toggleFilters(false);
   $('end').disabled = next !== 'idle';
+  $('startOver').disabled = next === 'capturing'; // a countdown just gets cancelled
   $('capture').disabled = next === 'capturing';
 }
 
@@ -318,7 +319,7 @@ let sessionId = null;
 let photos = []; // oldest first
 let shownShareId = null; // the session whose QR code is on screen
 let shownNotice = null;
-let againTimer, noticeTimer;
+let noticeTimer;
 
 const photoUrl = id => '/api/photos/' + id;
 const plural = n => n + (n === 1 ? ' photo' : ' photos');
@@ -379,7 +380,6 @@ function drawSession(data) {
   if (screen === 'shared') drawShared(data);
   else {
     shownShareId = null;
-    clearInterval(againTimer);
   }
 
   if (data.notice && data.notice.text + data.id !== shownNotice) {
@@ -521,6 +521,25 @@ function closeDialog(result) {
   answer = null;
 }
 
+/** Throws away this session's photos and goes back to the welcome screen. */
+async function startOver() {
+  if (phase === 'capturing') return;
+  if (phase === 'countdown') {
+    stopCountdown();
+    shareCountdown(0);
+    setPhase('idle');
+  }
+  const n = photos.length;
+  if (n && !await ask('Start over?', (n === 1 ? 'Your photo' : 'All ' + n + ' photos') + " will be deleted. You can't get them back.",
+      'Start over', 'Keep going', true)) return;
+  for (const p of photos) {
+    if (!await send('DELETE', photoUrl(p.id), 'Could not delete the photos')) { refreshSession(); return; }
+  }
+  sessionStorage.removeItem('pb.started');
+  await refreshSession();
+  setScreen('welcome');
+}
+
 async function deleteViewed() {
   const id = viewedId;
   if (!id || !await ask('Delete this photo?', "You can't get it back.", 'Delete photo', 'Keep it', true)) return;
@@ -554,27 +573,11 @@ function drawShared(data) {
   if (shownShareId !== data.id) {
     shownShareId = data.id;
     $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
-    lockAgain();
   }
 }
 
-/** Gives guests time to photograph the QR code before the button works. */
-function lockAgain() {
-  let n = 10;
-  const tick = () => {
-    $('again').disabled = n > 0;
-    $('againLabel').textContent = n > 0 ? 'Start new session (' + n + ')' : 'Start new session';
-    if (n-- <= 0) clearInterval(againTimer);
-  };
-  clearInterval(againTimer);
-  tick();
-  againTimer = setInterval(tick, 1000);
-}
-
 async function again() {
-  $('again').disabled = true;
   if (await send('POST', '/api/session/next', 'Could not start a new session')) refreshSession();
-  else $('again').disabled = false;
 }
 
 async function endSession() {
@@ -601,6 +604,7 @@ $('start').onclick = start;
 $('capture').onclick = onCapture;
 $('stack').onclick = () => openViewer(photos.length && photos[photos.length - 1].id);
 $('end').onclick = endSession;
+$('startOver').onclick = startOver;
 $('leave').onclick = leave;
 $('again').onclick = again;
 $('notice').onclick = () => { $('notice').hidden = true; };

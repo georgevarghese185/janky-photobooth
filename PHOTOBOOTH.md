@@ -59,7 +59,8 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The QR screen tells guests to:
   - photo the QR code so they keep the link;
   - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
-- A "Start new session" button on the QR screen starts a new session. Anyone can press it, but only after 10 s, so guests have time to photograph the QR code.
+- A "Start over" button on the camera screen returns to the welcome screen. If there are photos, it asks first, then deletes them.
+- A "Start new session" button on the QR screen starts a new session. Anyone can press it, as soon as the QR code shows.
 - Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).
 - Photos upload at full resolution, unchanged unless a photo frame is set.
 - Deleting a photo deletes its Drive file permanently (not to the trash).
