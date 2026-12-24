@@ -170,9 +170,13 @@ async function send(method, url, fallback) {
 
 // Browsers only allow audio after a user gesture: the first beep is inside the capture tap
 let audio;
-function beep(freq, ms) {
+function unlockAudio() {
   audio = audio || new (window.AudioContext || window.webkitAudioContext)();
   if (audio.state === 'suspended') audio.resume();
+}
+
+function beep(freq, ms) {
+  unlockAudio();
   const o = audio.createOscillator(), g = audio.createGain();
   o.frequency.value = freq;
   o.connect(g);
@@ -232,6 +236,7 @@ function onCapture() {
     setPhase('idle');
     return;
   }
+  unlockAudio(); // with no timer, the first beep comes long after this tap
   if (!timerSeconds) {
     shoot();
     return;
@@ -250,18 +255,45 @@ function onCapture() {
   }, 1000);
 }
 
+/** How many photos the camera has taken for the tablet. Null if the phone can't say. */
+async function shotCount() {
+  try {
+    const r = await fetch('/api/capture', {cache: 'no-store'});
+    return r.ok ? (await r.json()).shots : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Says "hold still" until the phone has really taken the picture, which focusing can delay. */
 async function shoot() {
   setPhase('capturing');
-  beep(1320, 300);
-  const flash = $('flash');
-  flash.classList.remove('on');
-  void flash.offsetWidth; // restarts the animation
-  flash.classList.add('on');
   $('hold').hidden = false;
-  const snapshot = snapPreview();
   const before = photos.length; // taken before sending: the status poll can add the photo first
+  let snapshot = null;
+  let taken = false;
+  const onTaken = () => {
+    if (taken) return;
+    taken = true;
+    $('hold').hidden = true;
+    snapshot = snapPreview();
+    beep(1320, 300);
+    const flash = $('flash');
+    flash.classList.remove('on');
+    void flash.offsetWidth; // restarts the animation
+    flash.classList.add('on');
+  };
   try {
-    if (await send('POST', '/api/capture', 'Capture failed')) {
+    const shots = await shotCount();
+    let answered = false;
+    const request = send('POST', '/api/capture', 'Capture failed').finally(() => { answered = true; });
+    // the request only answers once the photo is saved, so ask about the shutter meanwhile
+    while (shots !== null && !answered && !taken) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      if (await shotCount() > shots) onTaken();
+    }
+    if (await request) {
+      onTaken(); // in case the answer beat the check
       await refreshSession();
       if (snapshot && photos.length > before) flyToStack(snapshot);
     }

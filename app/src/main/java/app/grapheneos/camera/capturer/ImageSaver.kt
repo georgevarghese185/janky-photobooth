@@ -76,6 +76,7 @@ class ImageSaver(
 
     // Janky Photobooth: result of this one capture, on the main thread. Set only for remote captures.
     var photoboothCallback: ((CapturedItem?, Exception?) -> Unit)? = null
+    var photoboothShutter: (() -> Unit)? = null // Janky Photobooth
 
     private var isCancelled = false
 

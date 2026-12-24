@@ -5,7 +5,7 @@ const myId = 'vf-' + crypto.randomUUID();
 let connectedAt = 0;
 let seenSelf = false;
 let takenOver = false;
-let capturing = false;
+let shots = null; // unknown until the first poll
 let countdownEnd = 0; // on performance.now()'s clock
 let closed = false;
 
@@ -53,9 +53,9 @@ async function poll() {
     $('banner').textContent = banner || '';
     $('banner').hidden = !banner;
     countdownEnd = s.countdownMs ? performance.now() + s.countdownMs : 0;
-    if (s.capturing && !capturing) flash();
-    capturing = s.capturing;
-    $('hold').hidden = !capturing;
+    if (shots !== null && s.shots > shots) flash();
+    shots = s.shots;
+    $('hold').hidden = !s.holdStill;
     showGallery(s.gallery);
     if (s.revision !== shownRevision) refreshSession();
   } catch (e) {
@@ -99,7 +99,7 @@ async function refreshSession() {
     $('left').textContent = left > 0
       ? 'Hang tight! Waiting for ' + left + ' remaining ' + (left === 1 ? 'photo' : 'photos')
         + ' to upload before your QR code is ready.'
-      : 'Almost done…';
+      : 'Almost doneâ€¦';
     $('uploaded').textContent = done + ' of ' + photos.length + ' uploaded';
     $('fill').style.width = (photos.length ? 100 * done / photos.length : 0) + '%';
   }

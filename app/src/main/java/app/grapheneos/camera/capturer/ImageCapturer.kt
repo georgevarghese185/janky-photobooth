@@ -68,7 +68,10 @@ class ImageCapturer(val mActivity: MainActivity) {
 
     @SuppressLint("RestrictedApi")
     // Janky Photobooth: callback for remote captures; returns whether a capture was started
-    fun takePicture(photoboothCallback: ((CapturedItem?, Exception?) -> Unit)? = null): Boolean {
+    fun takePicture(
+        onShutter: (() -> Unit)? = null,
+        photoboothCallback: ((CapturedItem?, Exception?) -> Unit)? = null,
+    ): Boolean {
         if (camConfig.camera == null) {
             return false // Janky Photobooth
         }
@@ -112,6 +115,7 @@ class ImageCapturer(val mActivity: MainActivity) {
         )
 
         imageSaver.photoboothCallback = photoboothCallback // Janky Photobooth
+        imageSaver.photoboothShutter = onShutter // Janky Photobooth
         currentImageSaver = imageSaver
 
         imageCapture.takePicture(ImageSaver.imageCaptureCallbackExecutor, imageSaver)
@@ -130,6 +134,7 @@ class ImageCapturer(val mActivity: MainActivity) {
 
     fun onCaptureSuccess() {
         unfadeCaptureButton()
+        currentImageSaver?.photoboothShutter?.invoke() // Janky Photobooth
         currentImageSaver = null
 
         camConfig.mPlayer.playShutterSound()

@@ -44,6 +44,16 @@ object RemoteCapture {
     var inFlight = false
         private set
 
+    /** Photos the camera has taken for the tablet. The screens flash when it goes up. */
+    @Volatile
+    var shots = 0
+        private set
+
+    /** True from the request until the camera has taken the picture. */
+    @Volatile
+    var holdStill = false
+        private set
+
     /** MainActivity.onResume */
     fun attach(a: MainActivity) {
         activity = WeakReference(a)
@@ -114,6 +124,7 @@ object RemoteCapture {
             return
         }
         inFlight = true
+        holdStill = true
         pending = future
 
         // a point that doesn't depend on any view: the centre
@@ -152,7 +163,13 @@ object RemoteCapture {
             finish(future, null, e)
             return
         }
-        val started = a.imageCapturer.takePicture { item, error -> finish(future, item, error) }
+        val onShutter = {
+            if (pending === future) {
+                shots++
+                holdStill = false
+            }
+        }
+        val started = a.imageCapturer.takePicture(onShutter) { item, error -> finish(future, item, error) }
         if (!started) finish(future, null, CaptureFailure(409, "Phone is busy, try again"))
     }
 
@@ -186,6 +203,7 @@ object RemoteCapture {
     private fun finish(future: CompletableFuture<SessionPhoto>, item: CapturedItem?, error: Exception?) {
         if (pending !== future) return
         pending = null
+        holdStill = false
         if (item == null) {
             inFlight = false
             future.completeExceptionally(

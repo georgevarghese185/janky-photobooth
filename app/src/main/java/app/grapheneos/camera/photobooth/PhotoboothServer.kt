@@ -113,6 +113,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 noContent()
             }
         },
+        get("/api/capture", Role.GUEST) { captureProgress() },
         post("/api/capture", Role.GUEST) { capture() },
         post("/api/session/end", Role.GUEST) { endSession() },
         post("/api/session/next", Role.GUEST) { nextSession() },
@@ -423,7 +424,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 .put("width", FrameBus.latestFrame?.width ?: JSONObject.NULL)
                 .put("height", FrameBus.latestFrame?.height ?: JSONObject.NULL)
                 .put("countdownMs", Viewfinder.countdownMs() ?: JSONObject.NULL)
-                .put("capturing", RemoteCapture.inFlight)
+                .put("shots", RemoteCapture.shots)
+                .put("holdStill", RemoteCapture.holdStill)
                 .put("gallery", Viewfinder.gallery() ?: JSONObject.NULL)
                 .put("revision", PhotoboothSession.revision)
                 .put("frame", frameJson())
@@ -432,6 +434,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 .put("unavailableReason", PhotoboothPreview.unavailableReason ?: JSONObject.NULL)
         )
     }
+
+    /** Polled by the controller while its capture request is waiting. */
+    private fun captureProgress(): Response = json(JSONObject().put("shots", RemoteCapture.shots))
 
     private fun capture(): Response = try {
         Viewfinder.cancelCountdown()

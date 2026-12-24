@@ -184,10 +184,10 @@ figcaption.partial { color: var(--error); }
 
 /* ---- overlays ---- */
 
-#banner, #toast, #hold { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: 80vw; box-sizing: border-box; padding: 12px 24px; text-align: center; font: 600 18px/24px var(--display); border-radius: 9999px; z-index: 4; }
+#banner, #toast { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: 80vw; box-sizing: border-box; padding: 12px 24px; text-align: center; font: 600 18px/24px var(--display); border-radius: 9999px; z-index: 4; }
 #banner { top: 12px; background: var(--error-container); color: var(--on-error-container); }
 #toast { bottom: 140px; background: var(--error-container); color: var(--on-error-container); }
-#hold { top: 12px; background: var(--secondary); color: var(--on-secondary); }
+#hold { position: fixed; top: 50%; left: 50%; translate: -50% -50%; width: max-content; max-width: 80vw; box-sizing: border-box; padding: 24px 48px; text-align: center; font: 700 48px/56px var(--display); background: var(--secondary); color: var(--on-secondary); border-radius: 9999px; z-index: 4; pointer-events: none; }
 .floating { position: fixed; top: 50%; left: 50%; translate: -50% -50%; z-index: 3; }
 #notice { font-size: 18px; line-height: 26px; }
 #countdown { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; font: 700 40vh/1 var(--display); font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 32px rgba(0, 0, 0, 0.8); pointer-events: none; }
