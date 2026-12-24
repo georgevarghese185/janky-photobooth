@@ -455,7 +455,10 @@ function showPhoto(id) {
   const changed = id !== viewedId;
   viewedId = id;
   if (changed && split) shareGallery(id);
-  if (changed) $('full').src = photoUrl(id);
+  if (changed) {
+    resetZoom();
+    $('full').src = photoUrl(id);
+  }
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
   $('viewerTitle').textContent = 'Photo ' + (index + 1) + ' of ' + photos.length;
@@ -494,9 +497,98 @@ function drawViewer(previous) {
 function closeViewer() {
   if (viewedId && split) shareGallery(null);
   viewedId = null;
+  pointers.clear();
+  resetZoom();
   $('viewer').hidden = true;
   $('full').removeAttribute('src');
   $('viewerThumbs').replaceChildren();
+}
+
+// ---- gallery gestures: swipe to the next photo, pinch to zoom, drag while zoomed ----
+
+const MAX_ZOOM = 4;
+const SWIPE_PX = 50;
+const pointers = new Map(); // fingers on the gallery, by pointerId
+const zoom = {scale: 1, x: 0, y: 0}; // x and y move the photo's centre
+let swipe = null; // where a one-finger swipe started
+
+function drawZoom(drag = 0) {
+  $('full').style.transform = 'translate(' + (zoom.x + drag) + 'px, ' + zoom.y + 'px) scale(' + zoom.scale + ')';
+}
+
+function resetZoom() {
+  swipe = null;
+  Object.assign(zoom, {scale: 1, x: 0, y: 0});
+  $('full').style.transform = '';
+}
+
+/** Keeps a zoomed photo from being dragged off its box. */
+function clampZoom() {
+  const img = $('full');
+  const w = img.clientWidth;
+  const h = img.clientHeight;
+  // the picture is letterboxed inside the element
+  const fit = Math.min(w / img.naturalWidth, h / img.naturalHeight) || 0;
+  const maxX = Math.max(0, (img.naturalWidth * fit * zoom.scale - w) / 2);
+  const maxY = Math.max(0, (img.naturalHeight * fit * zoom.scale - h) / 2);
+  zoom.x = Math.min(maxX, Math.max(-maxX, zoom.x));
+  zoom.y = Math.min(maxY, Math.max(-maxY, zoom.y));
+}
+
+/** The middle of the first two fingers, from the photo box's centre, and how far apart they are. */
+function pinch() {
+  const [a, b] = [...pointers.values()];
+  const box = $('full').parentElement.getBoundingClientRect();
+  return {
+    x: (a.x + b.x) / 2 - box.left - box.width / 2,
+    y: (a.y + b.y) / 2 - box.top - box.height / 2,
+    apart: Math.hypot(a.x - b.x, a.y - b.y),
+  };
+}
+
+function onPointerDown(e) {
+  // the buttons and the thumbnail strip handle their own touches
+  if (e.button !== 0 || e.target.closest('button, .thumbs')) return;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  swipe = pointers.size === 1 && zoom.scale === 1 ? {x: e.clientX, y: e.clientY} : null;
+  if (pointers.size > 1) drawZoom(); // a second finger cancels a half-done swipe
+}
+
+function onPointerMove(e) {
+  const last = pointers.get(e.pointerId);
+  if (!last) return;
+  const before = pointers.size === 2 ? pinch() : null;
+  const dx = e.clientX - last.x;
+  const dy = e.clientY - last.y;
+  pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (before) {
+    const after = pinch();
+    const scale = Math.min(MAX_ZOOM, Math.max(1, zoom.scale * after.apart / (before.apart || 1)));
+    const ratio = scale / zoom.scale;
+    // the spot between the fingers stays between them
+    zoom.x = after.x - (before.x - zoom.x) * ratio;
+    zoom.y = after.y - (before.y - zoom.y) * ratio;
+    zoom.scale = scale;
+    clampZoom();
+    drawZoom();
+  } else if (swipe) {
+    drawZoom(e.clientX - swipe.x); // the photo follows the finger
+  } else if (zoom.scale > 1) {
+    zoom.x += dx;
+    zoom.y += dy;
+    clampZoom();
+    drawZoom();
+  }
+}
+
+function onPointerUp(e) {
+  if (!pointers.delete(e.pointerId) || !swipe) return;
+  const dx = e.clientX - swipe.x;
+  const dy = e.clientY - swipe.y;
+  swipe = null;
+  drawZoom();
+  if (e.type === 'pointerup' && Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
 }
 
 // ---- confirm dialog ----
@@ -614,6 +706,11 @@ $('more').onclick = closeViewer;
 $('viewer').onclick = e => { if (e.target === $('viewer')) closeViewer(); };
 document.querySelectorAll('#viewer .prev').forEach(b => { b.onclick = () => step(-1); });
 document.querySelectorAll('#viewer .next').forEach(b => { b.onclick = () => step(1); });
+const gallery = $('viewer').firstElementChild;
+gallery.onpointerdown = onPointerDown;
+gallery.onpointermove = onPointerMove;
+gallery.onpointerup = gallery.onpointercancel = onPointerUp;
+$('full').draggable = false; // a mouse drag would pick the image up instead
 $('dialogOk').onclick = () => closeDialog(true);
 $('dialogCancel').onclick = () => closeDialog(false);
 $('take').onclick = connect;

@@ -142,6 +142,7 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 #viewer.scrim { padding: 12px; }
 #viewer .modal { width: 100%; height: 100%; max-height: none; padding: 16px; gap: 12px; }
 #viewer .photo { flex: 1; height: auto; min-height: 0; }
+#viewer .modal { touch-action: none; user-select: none; } /* app.js does the swipe and pinch */
 .modal.small { width: min(440px, 100vw - 48px); padding: 24px; text-align: center; }
 .modal.small p { margin: 0; font-size: 16px; line-height: 22px; color: var(--variant); }
 #dialog { z-index: 3; }
