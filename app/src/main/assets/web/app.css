@@ -131,6 +131,9 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 .modal .head button { margin-left: auto; }
 .modal .photo { position: relative; height: min(408px, 100vh - 330px); min-height: 120px; border-radius: 20px; overflow: hidden; border: 1px solid var(--outline-variant); background: var(--low); }
 #full { display: block; width: 100%; height: 100%; object-fit: contain; }
+.beside { position: absolute; top: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; } /* off to the sides until a swipe */
+#before { right: calc(100% + 16px); }
+#after { left: calc(100% + 16px); }
 .photo button { position: absolute; top: calc(50% - 24px); background: rgba(33, 31, 31, 0.75); }
 .photo .prev { left: 12px; }
 .photo .next { right: 12px; }

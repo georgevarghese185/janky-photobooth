@@ -461,6 +461,8 @@ function showPhoto(id) {
   }
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
+  setBeside($('before'), photos[index - 1]);
+  setBeside($('after'), photos[index + 1]);
   $('viewerTitle').textContent = 'Photo ' + (index + 1) + ' of ' + photos.length;
   const upload = uploads[photos[index].upload] ? photos[index].upload : 'pending';
   const status = $('viewerStatus');
@@ -475,6 +477,12 @@ function showPhoto(id) {
   }
   document.querySelectorAll('#viewer .prev').forEach(b => { b.disabled = index <= 0; });
   document.querySelectorAll('#viewer .next').forEach(b => { b.disabled = index >= photos.length - 1; });
+}
+
+/** Loads a neighbouring photo ahead of the swipe that brings it in. */
+function setBeside(img, photo) {
+  if (!photo) img.removeAttribute('src');
+  else if (img.getAttribute('src') !== photoUrl(photo.id)) img.src = photoUrl(photo.id);
 }
 
 /** Stops at both ends. */
@@ -500,7 +508,7 @@ function closeViewer() {
   pointers.clear();
   resetZoom();
   $('viewer').hidden = true;
-  $('full').removeAttribute('src');
+  for (const id of ['before', 'full', 'after']) $(id).removeAttribute('src');
   $('viewerThumbs').replaceChildren();
 }
 
@@ -508,18 +516,43 @@ function closeViewer() {
 
 const MAX_ZOOM = 4;
 const SWIPE_PX = 50;
+const SLIDE_MS = 250;
 const pointers = new Map(); // fingers on the gallery, by pointerId
 const zoom = {scale: 1, x: 0, y: 0}; // x and y move the photo's centre
 let swipe = null; // where a one-finger swipe started
+let endSlide = null; // set while the photos are sliding into place
 
 function drawZoom(drag = 0) {
   $('full').style.transform = 'translate(' + (zoom.x + drag) + 'px, ' + zoom.y + 'px) scale(' + zoom.scale + ')';
+  $('before').style.transform = $('after').style.transform = 'translateX(' + drag + 'px)';
 }
 
 function resetZoom() {
+  if (endSlide) endSlide(false);
   swipe = null;
   Object.assign(zoom, {scale: 1, x: 0, y: 0});
-  $('full').style.transform = '';
+  for (const id of ['before', 'full', 'after']) $(id).style.transform = '';
+}
+
+/** How far the finger has pulled the photos. Resists where there's no photo to bring in. */
+function dragged(clientX) {
+  const dx = clientX - swipe.x;
+  return $(dx > 0 ? 'before' : 'after').hasAttribute('src') ? dx : dx / 3;
+}
+
+/** Slides all three photos on from where the finger let go, then moves by `by` photos. */
+function slide(from, by) {
+  const width = $('full').parentElement.clientWidth + 16; // the gap in app.css
+  const keyframes = [from, -by * width].map(x => ({transform: 'translateX(' + x + 'px)'}));
+  const animations = ['before', 'full', 'after'].map(id =>
+    $(id).animate(keyframes, {duration: SLIDE_MS, easing: 'ease-out', fill: 'forwards'}));
+  endSlide = move => {
+    endSlide = null;
+    animations.forEach(a => a.cancel());
+    drawZoom();
+    if (move && by) step(by);
+  };
+  animations[1].onfinish = () => endSlide(true);
 }
 
 /** Keeps a zoomed photo from being dragged off its box. */
@@ -549,6 +582,7 @@ function pinch() {
 function onPointerDown(e) {
   // the buttons and the thumbnail strip handle their own touches
   if (e.button !== 0 || e.target.closest('button, .thumbs')) return;
+  if (endSlide) endSlide(true); // a quick second swipe doesn't wait
   e.currentTarget.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
   swipe = pointers.size === 1 && zoom.scale === 1 ? {x: e.clientX, y: e.clientY} : null;
@@ -573,7 +607,7 @@ function onPointerMove(e) {
     clampZoom();
     drawZoom();
   } else if (swipe) {
-    drawZoom(e.clientX - swipe.x); // the photo follows the finger
+    drawZoom(dragged(e.clientX)); // the photos follow the finger
   } else if (zoom.scale > 1) {
     zoom.x += dx;
     zoom.y += dy;
@@ -586,9 +620,16 @@ function onPointerUp(e) {
   if (!pointers.delete(e.pointerId) || !swipe) return;
   const dx = e.clientX - swipe.x;
   const dy = e.clientY - swipe.y;
+  const from = dragged(e.clientX);
+  const far = e.type === 'pointerup' && Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy);
+  const by = far && $(dx < 0 ? 'after' : 'before').hasAttribute('src') ? (dx < 0 ? 1 : -1) : 0;
   swipe = null;
-  drawZoom();
-  if (e.type === 'pointerup' && Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  if (split) { // the photo is on the viewfinder screen: nothing to slide here
+    drawZoom();
+    if (far) step(dx < 0 ? 1 : -1);
+  } else if (from) {
+    slide(from, by);
+  }
 }
 
 // ---- confirm dialog ----
