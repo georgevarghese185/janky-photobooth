@@ -31,11 +31,11 @@ function deviceName(label) {
   if (/iPhone/.test(label)) return 'iPhone';
   if (/iPad/.test(label)) return 'iPad';
   const android = label.match(/Android [^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/);
-  if (android && android[1] !== 'K') return android[1].startsWith('SM-X') ? 'Samsung tablet (' + android[1] + ')' : android[1];
+  if (android && android[1] !== 'K') return android[1].startsWith('SM-X') ? 'Samsung tablet' : android[1];
   if (/Android/.test(label)) return 'Android device';
   if (/Macintosh/.test(label)) return 'Mac';
   if (/Windows/.test(label)) return 'Windows computer';
-  if (/X11/.test(label)) return 'Computer, or a tablet’s browser';
+  if (/X11/.test(label)) return 'Web browser';
   return (label.match(/\(([^)]*)\)/) || [])[1] || 'Unknown device';
 }
 
@@ -49,7 +49,7 @@ async function refresh() {
     const name = document.createElement('b');
     name.textContent = deviceName(t.label) + (t.current ? ' (you)' : '');
     const seen = document.createElement('small');
-    seen.textContent = (t.role === 'admin' ? 'Host' : 'Booth screen') + ' · last used ' +
+    seen.textContent = (t.role === 'admin' ? 'Host' : 'Booth screen') + ' · ' +
       new Date(t.lastSeen).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'});
     const text = document.createElement('span');
     text.append(name, seen);
@@ -312,13 +312,8 @@ function check(ok, text) {
   return li;
 }
 
-let dialShown = '';
-/** Only when something changed, or its animation would start over each time. */
-function drawDial(parts) {
-  const key = parts.map(p => p.ok).join();
-  if (key !== dialShown) $('nowRing').replaceChildren(statusDial(parts));
-  dialShown = key;
-}
+const dial = healthDial({stroke: 13, gap: 9});
+$('nowRing').append(dial.el);
 
 let loadedHeadline = false;
 async function loadStatus() {
@@ -330,7 +325,7 @@ async function loadStatus() {
     s = await r.json();
   } catch (e) {
     $('now').className = 'card bad';
-    drawDial([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]);
+    dial.update([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]);
     $('nowTitle').textContent = 'The phone isn’t answering';
     $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
     return;
@@ -338,11 +333,11 @@ async function loadStatus() {
   const parts = boothParts(s, !!app);
   const bad = parts.filter(p => !p.ok);
   $('now').className = 'card ' + (bad.length ? 'bad' : 'good');
-  drawDial([{id: 'phone', ok: true}, ...parts]);
-  $('nowMore').textContent = bad.length ? 'Fix it ›' : 'See status ›';
+  dial.update([{id: 'phone', ok: true}, ...parts]);
+  $('nowMore').textContent = bad.length ? 'Fix now' : 'See status';
   $('nowTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
-  $('checks').replaceChildren(...(bad.length ? bad.map(p => check(false, p.name + ': ' + p.text))
-    : [check(true, 'Camera, tablet, uploads and Google Drive'), check(true, 'Phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ''))]));
+  $('checks').replaceChildren(...(bad.length ? [check(false, bad.length === 1 ? bad[0].name + ' · ' + bad[0].text : bad.map(p => p.name).join(', '))]
+    : [check(true, 'Phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ''))]));
   $('stream').textContent = s.stream.bound ? s.stream.width + ' × ' + s.stream.height + ', ' + s.stream.fps + ' per second' : 'off';
   $('kioskOn').checked = s.kiosk;
   $('build').textContent = s.build;

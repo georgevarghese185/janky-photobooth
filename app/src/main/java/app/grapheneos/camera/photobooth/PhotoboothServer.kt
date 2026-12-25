@@ -71,6 +71,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/login", null, "login.html"),
         script("/login\\.js", null, "login.js"),
         get("/app\\.css", null) { asset("web/app.css", MIME_CSS) },
+        get("/host\\.css", Role.ADMIN) { asset("web/host.css", MIME_CSS) },
+        script("/dial\\.js", Role.ADMIN, "dial.js"),
         // public: the login page uses them too
         get("/fonts/(outfit|inter|jetbrains-mono)\\.woff2", null) { font(it.match.groupValues[1]) },
         post("/api/login", null, ::login),

@@ -41,6 +41,9 @@ function drawEvents() {
   if (!events.length) $('events').textContent = 'Nothing yet. Problems and fixes show up here.';
 }
 
+const dial = healthDial();
+$('dial').append(dial.el);
+
 let parts = [];
 let status = null; // the phone's last answer
 
@@ -77,7 +80,7 @@ function draw(next) {
   const look = JSON.stringify(parts);
   if (look !== drawn) { // or a button could be redrawn under the finger
     drawn = look;
-    $('dial').replaceChildren(statusDial(parts));
+    dial.update(parts);
     $('dialTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
     document.title = (bad.length ? '⚠ ' : '✓ ') + 'Booth status';
     $('broken').replaceChildren(...bad.map(brokenCard));
@@ -215,7 +218,7 @@ async function drive(start) {
       if (phone) location.href = url; // the camera phone's app opens it in the browser
       else window.open(url, '_blank', 'noopener');
     });
-    show(...(app ? [steps('On your own phone, open google.com/device', 'Type this code:')] : [steps('Tap the button. It copies this code:')]),
+    show(...(app ? [steps('On your own phone, open google.com/device', 'Type this code:')] : [note('Tap the button. It copies this code:', 'lead')]),
       note(d.userCode, 'code'), ...(app ? [] : [open]),
       note((app ? '' : 'Paste it there, then ') + (app ? 'Then choose' : 'choose') + ' the booth’s Gmail and tap Allow. This page notices by itself.'),
       note('Waiting for Google…', 'waiting'));
@@ -251,8 +254,10 @@ function checkFix() {
   fixing = null;
   clearTimeout(driveTimer);
   const done = document.createElement('div');
-  done.className = 'fixed';
-  done.textContent = '✓';
+  done.className = 'fixed-dial';
+  const tick = healthDial({stroke: 10, gap: 8});
+  done.append(tick.el);
+  requestAnimationFrame(() => tick.update(parts.map(p => ({ok: p.ok || null})))); // draws itself in
   show(done, note('Fixed!', 'big'));
   setTimeout(() => { if (!fixing) closeFix(); }, 1800);
 }

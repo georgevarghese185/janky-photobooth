@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photobooth: host</title>
+<meta name="theme-color" content="#121415">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/host.css">
 </head>
 <body class="page home">
 <header class="bar"><h1>Host</h1><button id="logout" class="pill">Lock</button></header>
@@ -12,16 +14,15 @@
 
 <button id="now" class="card">
   <span id="nowRing"></span>
-  <h2 id="nowTitle">Checking the booth…</h2>
-  <ul id="checks"></ul>
-  <small id="nowMore">See status ›</small>
+  <span id="nowBody"><b id="nowTitle">Checking the booth…</b><ul id="checks"></ul><small id="nowMore">See status</small></span>
+  <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
 </button>
 
-<button id="standby" class="card wide" hidden><b>Start booth mode</b><small>Dims this phone and blocks touches while the camera keeps working</small></button>
+<button id="standby" class="card wide" hidden><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg></span><span class="grow"><b>Start booth mode</b><small>Dims this phone and blocks touches while the camera keeps working</small></span><svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 
 <div class="tiles">
-  <button id="toPhotos" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg><b>All photos</b><small>Look through, share, and pick the slideshow</small></button>
-  <button id="toPhone" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg><b>Use another phone</b><small>Scan a code or send yourself a link</small></button>
+  <button id="toPhotos" class="card"><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg></span><b>All photos</b><small>Share them and pick the slideshow</small></button>
+  <button id="toPhone" class="card"><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg></span><b>Another phone</b><small>Open this page on your own phone</small></button>
 </div>
 
 <section class="card">
@@ -39,7 +40,8 @@
 </section>
 
 <h2 class="group">Setup</h2>
-<details class="card" id="driveCard">
+<div class="rows">
+<details id="driveCard">
 <summary>Google Drive <small id="driveSummary"></small></summary>
 <div id="drive" hidden>
   <p id="driveError" class="error" role="alert"></p>
@@ -68,7 +70,7 @@
   </div>
 </div>
 </details>
-<details class="card">
+<details>
 <summary>Guest links <small id="linksSummary"></small></summary>
 <form id="pickupForm" hidden>
   <p>What guests get when they scan their QR code. Links you already gave out don’t change.</p>
@@ -82,7 +84,7 @@
   <p id="pickupResult" role="status"></p>
 </form>
 </details>
-<details class="card">
+<details>
 <summary>Photo frame <small id="frameSummary"></small></summary>
 <p>Optional: a picture with see-through areas, placed on top of every photo. PNG or WebP, about as large as the camera’s photos. Photos are cropped to its shape. It starts with the next group.</p>
 <p id="frameInfo"></p>
@@ -92,12 +94,12 @@
 <p><button id="removeFrame" hidden>Remove frame</button></p>
 <p id="frameError" class="error" role="alert"></p>
 </details>
-<details class="card">
+<details>
 <summary>Signed-in devices <small id="devicesSummary"></small></summary>
 <ul id="devices"></ul>
 <p><button id="signOutAll">Sign out all tablets</button></p>
 </details>
-<details class="card">
+<details>
 <summary>Password</summary>
 <form id="passwordForm">
   <input id="current" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
@@ -108,12 +110,13 @@
   <p id="passwordResult" role="status"></p>
 </form>
 </details>
-<details class="card">
+<details>
 <summary>Technical details</summary>
 <p>Version <span id="build"></span> · Live picture <span id="stream">off</span></p>
 <p>Certificate SHA-256. It should match what the browser shows for this site.</p>
 <p><code id="fingerprint"></code></p>
 </details>
+</div>
 
 <div id="phoneHelp" class="scrim" hidden>
   <div class="modal small" role="dialog" aria-labelledby="phoneTitle">
@@ -129,6 +132,7 @@
   </div>
 </div>
 <script src="/health.js"></script>
+<script src="/dial.js"></script>
 <script src="/hostlock.js"></script>
 <script src="/admin.js"></script>
 </body>
