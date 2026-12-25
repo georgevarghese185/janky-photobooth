@@ -404,6 +404,10 @@ function pickScreen(data) {
 
 function start() {
   if (!sessionId) return;
+  if (sessionStorage.getItem('pb.fullscreen') && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  sessionStorage.removeItem('pb.fullscreen');
   sessionStorage.setItem('pb.started', sessionId);
   setScreen('booth');
 }
@@ -468,7 +472,14 @@ function syncThumbs(container, list, tag, onclick) {
   });
 }
 
+/** Lights the review, upload and QR screens with a blurred copy of a photo. */
+function setGlow(id) {
+  const glow = id ? 'url("' + photoUrl(id) + '/thumb")' : 'none';
+  if (document.body.style.getPropertyValue('--glow') !== glow) document.body.style.setProperty('--glow', glow);
+}
+
 function drawStack() {
+  if (!viewedId) setGlow(photos.length ? photos[photos.length - 1].id : null);
   const any = photos.length > 0;
   $('stack').hidden = !any;
   $('count').textContent = plural(photos.length);
@@ -497,6 +508,7 @@ function showPhoto(id) {
   if (changed) {
     resetZoom();
     $('full').src = photoUrl(id);
+    setGlow(id);
   }
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
@@ -707,9 +719,14 @@ async function startOver() {
   for (const p of photos) {
     if (!await send('DELETE', photoUrl(p.id), 'Could not delete the photos')) { refreshSession(); return; }
   }
-  sessionStorage.removeItem('pb.started');
-  await refreshSession();
-  setScreen('welcome');
+  // Back to a clean slate: only the login (a cookie) and the admin's settings on the phone stay.
+  const original = $('filters').querySelector('button')?.dataset.id;
+  if (original && filterId !== original) await send('POST', '/api/filter/' + original, 'Could not reset the filter');
+  const fullscreen = !!document.fullscreenElement;
+  sessionStorage.clear();
+  localStorage.clear();
+  if (fullscreen) sessionStorage.setItem('pb.fullscreen', '1'); // the reload drops it; the next Start tap restores it
+  location.reload();
 }
 
 async function deleteViewed() {

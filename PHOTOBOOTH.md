@@ -57,12 +57,13 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - If the queue stalls for 60 seconds, Drive is disconnected, or guests choose Back to booth, start a new session and keep pending work in the queue. The admin can retrieve completed private links under Guest downloads.
 - The screen reports a partial set if uploads failed. An empty private set never gets a QR. Ask the host for missing pictures.
 - A new session leaves previous links working until their expiry. Link expiry leaves the host's originals in Drive.
-- A "Start over" button on the camera screen returns to the welcome screen. If there are photos, it asks first, then deletes them.
+- A "Start over" button on the camera screen asks first if there are photos, then deletes them, resets the filter and timer, clears what the page stored and reloads it. The login and admin settings stay. Fullscreen comes back on the next "Start session" tap.
 - A "Start new session" button on the QR screen starts a new session. Anyone can press it, as soon as the QR code shows.
 - Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).
 - Photos upload at full resolution, unchanged unless a photo frame is set.
 - Deleting a photo deletes its Drive file permanently (not to the trash).
 - No email collection.
+- Later: AirDrop / Quick Share as a second option. The QR code stays the main way.
 
 ## Photo frame (optional)
 - The admin uploads one PNG or WebP with transparency on the admin page (15 MB and 24 MP at most), or removes it.
@@ -74,6 +75,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - If framing fails, the unframed photo is used.
 
 ## Filters
+- Wanted next: funny face filters (hats, big ears, warped faces) that follow every face in the preview and are baked into the saved photo, plus a few "vibe" looks such as Dreamy. The current colour looks are not the main attraction.
 
 - Built-in looks (Original, B&W, Sepia, Warm, Cool, Vivid, Fade, Soft, Film, Cinema, Dreamy, Comic), picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
 - Each look is defined once (colour matrix, brightness curve, tint by brightness, glow, outlines, vignette, grain) in `PhotoFilters.kt`. The tablet stream applies it to each frame (`LiveFilter`, in YUV); saved photos get it at full resolution (`FilterRender`). The phone's own screen doesn't show it.
