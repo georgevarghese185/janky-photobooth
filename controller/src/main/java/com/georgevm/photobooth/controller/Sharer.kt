@@ -17,7 +17,11 @@ import java.io.IOException
  * The page calls begin(), then add() per photo, then send(). Copies only live in the cache until the
  * next time. Called on the WebView's own thread.
  */
-class Sharer(private val activity: Activity, private val lock: HostLock) {
+class Sharer(
+    private val activity: Activity,
+    private val lock: HostLock,
+    private val tablet: TabletLock,
+) {
     private val folder = SharedPhotos.folder(activity)
 
     fun clear() {
@@ -67,10 +71,14 @@ class Sharer(private val activity: Activity, private val lock: HostLock) {
     fun park() = lock.park()
 
     @JavascriptInterface
+    fun setKiosk(on: Boolean) = activity.runOnUiThread { tablet.set(on) }
+
+    @JavascriptInterface
     fun unlock() = activity.runOnUiThread { lock.unlock() }
 
     private fun open(intent: Intent) {
         activity.runOnUiThread {
+            tablet.lift()
             try {
                 activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share_title)))
             } catch (e: ActivityNotFoundException) {

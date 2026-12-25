@@ -280,7 +280,9 @@ $('logout').onclick = async () => {
   if (await call('POST', '/api/logout')) toLogin();
 };
 $('toPhotos').onclick = () => go('/photos');
-$('toStatus').onclick = e => { e.preventDefault(); go('/status.html'); };
+$('now').onclick = () => go('/status.html');
+$('standby').hidden = !(phone && phone.standby);
+$('standby').onclick = () => phone.standby();
 $('toPhone').onclick = () => {
   $('hostQr').src = '/api/admin/host-qr';
   $('phoneHelp').hidden = false;
@@ -324,23 +326,14 @@ async function loadStatus() {
     $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
     return;
   }
-  const upload = s.upload || {};
-  const waiting = upload.pending ? upload.pending + ' still uploading' : 'All photos uploaded';
-  const uploadsOk = upload.state !== 'retrying' && !upload.failed;
-  const hot = s.batteryTempC >= 43;
-  const low = s.batteryPercent >= 0 && s.batteryPercent <= 25 && !s.charging;
-  const tablet = s.tabletConnected || !!app; // or this is the tablet
-  const problems = boothProblems(s).length + (s.cameraInForeground ? 0 : 1) + (tablet ? 0 : 1);
-  $('now').className = 'card ' + (problems ? 'bad' : 'good');
-  $('nowTitle').textContent = problems ? 'Needs a look' : 'Everything’s working';
-  $('checks').replaceChildren(
-    check(s.cameraInForeground, s.cameraInForeground ? 'Camera is on' : 'Open the booth app on the camera phone'),
-    check(tablet, tablet ? 'Tablet is connected' : 'No tablet connected right now'),
-    check(s.driveConnected, s.driveConnected ? 'Google Drive is connected' : 'Google Drive isn’t connected'),
-    check(uploadsOk, upload.failed ? upload.failed + ' photos couldn’t upload. They’re safe on the phone' : uploadsOk ? waiting : 'Uploads are having trouble, still trying'),
-    check(!low && !hot, 'Camera phone: ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ', not charging') +
-      (s.batteryTempC === null ? '' : ', ' + Math.round(s.batteryTempC) + ' °C' + (hot ? ' (hot)' : ''))),
-  );
+  const parts = boothParts(s, !!app);
+  const bad = parts.filter(p => !p.ok);
+  $('now').className = 'card ' + (bad.length ? 'bad' : 'good');
+  $('nowTitle').textContent = bad.length ? 'Needs a look' : 'Everything’s working';
+  $('checks').replaceChildren(...(bad.length ? bad.map(p => check(false, p.name + ': ' + p.text + '. ' + p.fix))
+    : [check(true, 'Camera, tablet, uploads and Google Drive'), check(true, 'Phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ''))]));
+  $('stream').textContent = s.stream.bound ? s.stream.width + ' × ' + s.stream.height + ', ' + s.stream.fps + ' per second' : 'off';
+  $('kioskOn').checked = s.kiosk;
   $('build').textContent = s.build;
   hostUrl = s.ip ? 'https://' + s.ip + ':' + s.port + '/admin' : '';
   $('slideshowOn').checked = s.slideshow;
@@ -354,6 +347,11 @@ $('headlineForm').onsubmit = async e => {
   $('headlineResult').textContent = r ? 'Saved. The tablet shows it in a moment.' : $('message').textContent;
 };
 $('headline').oninput = () => { $('headlineResult').textContent = ''; };
+$('kioskOn').onchange = async () => {
+  const on = $('kioskOn').checked;
+  if (!await call('POST', '/api/admin/kiosk/' + (on ? 'on' : 'off'))) $('kioskOn').checked = !on;
+  $('kioskHelp').hidden = !$('kioskOn').checked;
+};
 $('slideshowOn').onchange = async () => {
   const on = $('slideshowOn').checked;
   if (!await call('POST', '/api/admin/slideshow/' + (on ? 'on' : 'off'))) $('slideshowOn').checked = !on;

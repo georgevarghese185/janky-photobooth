@@ -48,6 +48,17 @@ function showBanner(text) {
 }
 
 let build = null;
+let kiosk = null;
+let misses = 0;
+
+const onOpenScreen = () => screen === 'loading' || screen === 'welcome' || screen === 'booth' && !viewedId;
+
+/** A calm full screen while the camera is away. Never over a QR code or a photo that still works. */
+function showAway(text) {
+  const show = !!text && onOpenScreen() && phase === 'idle';
+  if (show) $('awayText').textContent = text;
+  $('away').hidden = !show;
+}
 
 function showHeadline(text) {
   for (const h of document.querySelectorAll('#welcome h1, #slides h1')) if (h.textContent !== text) h.textContent = text;
@@ -83,11 +94,16 @@ async function poll() {
     if (build && s.build !== build && phase === 'idle') return location.reload();
     build = s.build;
     showFrame(s.frame, st.width, st.height);
-    showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone'
-      : st.unavailableReason || (screen === 'welcome' && s.driveConnected === false
+    misses = 0;
+    showAway(s.cameraInForeground ? '' : 'Host: open the booth app on the camera phone.');
+    if (s.kiosk !== kiosk) { // the tablet app pins itself; elsewhere nothing happens
+      kiosk = s.kiosk;
+      window.BoothApp?.setKiosk?.(!!kiosk);
+    }
+    showBanner(st.unavailableReason || (screen === 'welcome' && s.driveConnected === false
         ? 'Google Drive isn’t connected. Open Booth setup on the phone.' : ''));
 
-    $('host').classList.toggle('alert', boothProblems(s).length > 0);
+    $('host').classList.toggle('alert', boothParts(s, true).some(p => !p.ok));
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
     // another tablet may be the one capturing
     if (phase === 'idle') $('hold').hidden = !s.capturing;
@@ -98,7 +114,11 @@ async function poll() {
       upload.state === 'retrying' ? 'Connection trouble, still trying…' :
       'Your QR code will appear automatically once all photos finish uploading';
   } catch (e) {
-    showBanner('Phone unreachable, retrying…');
+    // one missed answer is only a Wi-Fi hiccup, so guests don't hear about it
+    if (++misses >= 2) {
+      showAway('The camera is reconnecting. This usually takes a few seconds.');
+      if (!onOpenScreen()) showBanner('Reconnecting…');
+    }
   }
   setTimeout(poll, 2000);
 }

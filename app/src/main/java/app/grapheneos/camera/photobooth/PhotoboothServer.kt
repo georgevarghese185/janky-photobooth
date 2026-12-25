@@ -129,12 +129,13 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/photos", Role.ADMIN, "photos.html"),
         script("/photos\\.js", Role.ADMIN, "photos.js"),
         get("/api/admin/photos", Role.ADMIN) { allPhotos() },
-        post("/api/admin/slideshow/(on|off)", Role.ADMIN) {
-            Slideshow.setEnabled(it.match.groupValues[1] == "on")
+        post("/api/admin/slideshow/(on|off|all|picked)", Role.ADMIN) {
+            Slideshow.setMode(it.match.groupValues[1])
             noContent()
         },
-        post("/api/admin/slideshow/(hide|show)/([0-9_]{1,40})", Role.ADMIN) {
-            Slideshow.setHidden(it.match.groupValues[2], it.match.groupValues[1] == "hide")
+        post("/api/admin/slideshow/photos", Role.ADMIN, ::chooseForSlideshow),
+        post("/api/admin/kiosk/(on|off)", Role.ADMIN) {
+            Kiosk.set(it.match.groupValues[1] == "on")
             noContent()
         },
         get("/api/slideshow", Role.GUEST) {
@@ -153,6 +154,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         },
         get("/api/admin/host-qr", Role.ADMIN) { hostQr() },
         page("/status\\.html", Role.ADMIN, "status.html"),
+        script("/status\\.js", Role.ADMIN, "status.js"),
+        script("/viewer\\.js", Role.ADMIN, "viewer.js"),
         get("/api/admin/tokens", Role.ADMIN) { listTokens(it.auth!!) },
         delete("/api/admin/tokens", Role.ADMIN) { Auth.revokeAll(Role.GUEST); noContent() },
         delete("/api/admin/tokens/([0-9a-f]{16})", Role.ADMIN) {
@@ -560,14 +563,14 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         for (g in SessionHistory.groups()) {
             val photos = JSONArray()
             for (p in g.photos) photos.put(
-                JSONObject().put("id", p.id).put("takenAt", p.takenAt).put("hidden", Slideshow.isHidden(p.id))
+                JSONObject().put("id", p.id).put("takenAt", p.takenAt).put("inShow", Slideshow.includes(p.id))
             )
             val o = JSONObject().put("id", g.id).put("startedAt", g.startedAt).put("photos", photos)
                 .put("current", active && g.id == current)
             UploadQueue.guestLink(g.id)?.let { (url, expiresAt) -> o.put("url", url).putOpt("expiresAt", expiresAt) }
             groups.put(o)
         }
-        return json(JSONObject().put("groups", groups).put("slideshow", Slideshow.enabled))
+        return json(JSONObject().put("groups", groups).put("mode", Slideshow.mode))
     }
 
     /** Opens the host's page on another phone. */
@@ -581,6 +584,15 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         val url = UploadQueue.guestLink(sessionId)?.first ?: return notFound()
         return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
             .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    private fun chooseForSlideshow(request: Request): Response {
+        val ids = request.body?.optJSONArray("ids")
+        val show = request.body?.opt("show") as? Boolean
+        if (ids == null || show == null) return error(Response.Status.BAD_REQUEST, "ids and show are required")
+        val valid = (0 until ids.length()).map { ids.optString(it) }.filter { PhotoboothSession.PHOTO_ID_REGEX.matches(it) }
+        Slideshow.setShown(valid, show)
+        return noContent()
     }
 
     /** Guests can only ask for what the slideshow shows anyway. */
@@ -723,6 +735,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("tabletConnected", PhotoboothSetup.tabletConnected)
             put("headline", Headline.text)
             put("slideshow", Slideshow.enabled)
+            put("kiosk", Kiosk.on)
             put("build", BuildConfig.BOOTH_VERSION)
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)

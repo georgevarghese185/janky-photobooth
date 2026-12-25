@@ -103,20 +103,23 @@ object PhotoboothSetup {
             textSize = 12f
         })
 
+        var ready = false
         val shown = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.photobooth_setup_title)
             .setView(ScrollView(activity).apply { addView(rows) })
-            .setPositiveButton(R.string.photobooth_setup_close, null)
+            .setPositiveButton(R.string.photobooth_setup_close) { _, _ -> if (ready) PhotoboothStandby.show(activity) }
             .show()
         dialog = shown
 
         val refresh = object : Runnable {
             override fun run() {
                 if (activity.isDestroyed || !shown.isShowing) return
-                val ready = listOf(
+                ready = listOf(
                     showWifi(activity, wifi), showDrive(activity, drive), showTablet(activity, tablet)
                 ).all { it }
                 shown.setTitle(if (ready) R.string.photobooth_setup_ready else R.string.photobooth_setup_title)
+                shown.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setText(if (ready) R.string.photobooth_setup_start else R.string.photobooth_setup_close)
                 main.postDelayed(this, REFRESH_MS)
             }
         }

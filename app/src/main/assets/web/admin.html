@@ -10,13 +10,16 @@
 <header class="bar"><h1>Host</h1><button id="logout" class="pill">Lock</button></header>
 <p id="message" class="error" role="alert"></p>
 
-<section id="now" class="card" aria-label="How the booth is doing">
+<button id="now" class="card">
   <h2 id="nowTitle">Checking the booth…</h2>
   <ul id="checks"></ul>
-</section>
+  <small>See everything ›</small>
+</button>
+
+<button id="standby" class="card wide" hidden><b>Start booth mode</b><small>Dims this phone and blocks touches while the camera keeps working</small></button>
 
 <div class="tiles">
-  <button id="toPhotos" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg><b>All photos</b><small>Find, share or resend a group’s photos</small></button>
+  <button id="toPhotos" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg><b>All photos</b><small>Look through, share, and pick the slideshow</small></button>
   <button id="toPhone" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg><b>Use another phone</b><small>Scan a code or send yourself a link</small></button>
 </div>
 
@@ -27,6 +30,8 @@
     <div class="bar"><input id="headline" maxlength="60" autocomplete="off" required><button>Save</button></div>
     <p id="headlineResult" role="status"></p>
   </form>
+  <label class="switch"><span><b>Lock the tablet to the booth</b><small>Guests can’t leave the app, and the screen stays on</small></span><input id="kioskOn" type="checkbox"></label>
+  <p id="kioskHelp" hidden>The tablet now asks to pin the app. Tap <b>Got it</b> or <b>OK</b> there. Turn this off here when you need the tablet back.</p>
   <label class="switch"><span><b>Slideshow</b><small>Plays past photos when nobody’s using the booth</small></span><input id="slideshowOn" type="checkbox"></label>
   <label class="switch"><span><b>Filters</b><small>Funny faces and photo looks</small></span><input id="filtersOn" type="checkbox"></label>
   <label class="switch"><span><b>Mirror the live picture</b><small>Feels natural when posing. Saved photos aren’t flipped</small></span><input id="mirrorOn" type="checkbox"></label>
@@ -104,7 +109,7 @@
 </details>
 <details class="card">
 <summary>Technical details</summary>
-<p>Version <span id="build"></span> · <a id="toStatus" href="/status.html">Live numbers</a></p>
+<p>Version <span id="build"></span> · Live picture <span id="stream">off</span></p>
 <p>Certificate SHA-256. It should match what the browser shows for this site.</p>
 <p><code id="fingerprint"></code></p>
 </details>

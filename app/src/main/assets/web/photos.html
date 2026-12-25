@@ -8,39 +8,58 @@
 </head>
 <body class="host">
 <header class="bar">
-  <div><h1>All photos</h1><p id="health" role="status"></p></div>
-  <button id="settings" class="pill">Settings</button>
-  <button id="play" class="pill">▶ Play slideshow</button>
-  <button id="slideshow" class="pill" aria-pressed="false"></button>
-  <button id="done" class="pill">Done</button>
+  <button id="done" class="round" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="grow"><h1>Photos</h1><p id="summary"></p></div>
+  <button id="settings" class="pill">Host page</button>
+  <button id="selecting" class="pill">Select</button>
 </header>
-<p id="empty" hidden>No photos yet. Each group shows up here as soon as it takes one.</p>
+
+<section id="showCard" class="card">
+  <div class="grow"><b>Slideshow</b><small id="showText"></small></div>
+  <div id="mode" class="choice" role="radiogroup" aria-label="Slideshow">
+    <button data-mode="off" role="radio">Off</button><button data-mode="all" role="radio">All photos</button><button data-mode="picked" role="radio">Only chosen</button>
+  </div>
+  <button id="play" class="pill primary">▶ Play</button>
+</section>
+
+<div id="view" class="choice" role="radiogroup" aria-label="Show">
+  <button data-view="all" role="radio">Everything</button><button data-view="in" role="radio">In slideshow</button><button data-view="out" role="radio">Not in slideshow</button>
+</div>
+<p id="empty" hidden></p>
 <div id="groups"></div>
 
 <div id="picked" class="bar" hidden>
   <strong id="pickedCount"></strong>
-  <button id="clear" class="pill">Clear</button>
-  <button id="hide" class="pill"></button>
+  <button id="addShow" class="pill">Add to slideshow</button>
+  <button id="removeShow" class="pill">Remove from slideshow</button>
   <button id="share" class="pill primary">Share</button>
 </div>
 
 <div id="big" hidden>
-  <div class="bar"><strong id="bigTitle"></strong><button id="bigClose" class="pill">Close ✕</button></div>
-  <div id="strip"></div>
-  <div class="bar"><span></span><button id="bigShare" class="pill primary">Share this photo</button></div>
+  <div class="bar"><div class="grow"><b id="bigTitle"></b><small id="bigCount"></small></div><button id="bigClose" class="pill">Close ✕</button></div>
+  <div id="bigStage">
+    <button class="round prev" aria-label="Previous photo"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="round next" aria-label="Next photo"><svg class="icon" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div id="film"></div>
+  <div class="bar foot">
+    <label class="switch"><span><b>In slideshow</b></span><input id="bigShow" type="checkbox"></label>
+    <button id="bigQr" class="pill">QR code</button>
+    <button id="bigShare" class="pill primary">Share</button>
+  </div>
 </div>
 
 <div id="link" class="scrim" hidden>
   <div class="modal small" role="dialog" aria-labelledby="linkTitle">
-    <h2 id="linkTitle">Guest link</h2>
+    <h2 id="linkTitle">This group’s photos</h2>
     <div class="qr"><img id="linkQr" alt="QR code for these photos"></div>
     <p id="linkExpiry"></p>
-    <div class="foot"><button id="linkClose" class="pill">Close</button><button id="linkShare" class="pill primary">Share the link</button></div>
+    <div class="foot"><button id="linkClose" class="pill">Close</button><button id="linkShare" class="pill primary">Send link</button></div>
   </div>
 </div>
 <div id="toast" role="alert" hidden></div>
-<script src="/health.js"></script>
 <script src="/hostlock.js"></script>
+<script src="/viewer.js"></script>
 <script src="/photos.js"></script>
 </body>
 </html>

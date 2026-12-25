@@ -47,9 +47,18 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. Saved photos are never flipped.
 - One viewfinder at a time (newest wins).
 
+## Status page (`/status.html`)
+- Every part of the booth with what to do if it's not fine, and a list of what happened. While it's open it makes a sound and buzzes when something breaks or recovers; the host can turn that off.
+- `boothParts()` in `health.js` decides what counts as a problem, for this page, the host page and the dot on the tablet's lock.
+
+## Keeping it running unattended
+- "Lock the tablet to the booth" on the host page pins the tablet app (Android asks once, on the tablet) and turns the screen back on if someone presses the power button. Sharing from the gallery lifts it until the app is back in front.
+- Booth mode on the camera phone: dark, dim, ignores touches; the camera goes on. From Booth setup once all is ready, or the host page. Hold to wake.
+- If the phone doesn't answer, the tablet shows a calm "We'll be right back" and recovers by itself. It never covers a QR code or an open photo.
+
 ## Slideshow
 - After 20 s untouched on the welcome screen, photos of finished groups play as prints landing on a pile, next to the headline. The play button beside the lock, or in All photos, starts it at once. A tap brings the welcome screen back. The camera stream stops meanwhile, so the phone cools down.
-- The host can turn it off, or hide single photos from it, in All photos.
+- In All photos the host plays every photo except the ones taken out, or only the ones put in, or turns it off.
 - A QR screen left alone for 2 minutes starts the next session by itself.
 
 ## Host page (`/admin`)
@@ -61,7 +70,8 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 
 ## All photos (host only)
 - `/photos`, admin login: every group since this was added, newest first, with its time, photos and guest QR code. For when a guest's QR code didn't work out. Opens from the small lock on the tablet's welcome screen or from the admin page.
-- Select photos and tap Share: Android's share menu in the tablet app, downloads in a browser.
+- Tap a photo to open it, then swipe through all of them, pinch to zoom, share it, or switch it in or out of the slideshow. Hold a photo, or tap Select, to pick several.
+- Share: Android's share menu in the tablet app, downloads in a browser.
 - On the tablet it locks again when it's closed or left alone for 3 minutes.
 - In the tablet app the booth password is needed once per 12 hours; in between, the tablet's fingerprint or screen lock opens it.
 - It only keeps references (`SessionHistory.kt`). Photos deleted by guests, or from the phone, don't show.

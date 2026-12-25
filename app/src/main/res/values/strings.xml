@@ -245,6 +245,9 @@
     <string name="photobooth_setup_ready">Ready to go!</string>
     <string name="photobooth_setup_close">Done</string>
     <string name="photobooth_setup_host">Open host controls</string>
+    <string name="photobooth_setup_start">Start booth mode</string>
+    <string name="photobooth_standby">The booth is running\nBattery %d%%\n\nHold to wake</string>
+    <string name="photobooth_standby_low">Plug in this phone\nBattery %d%%\n\nHold to wake</string>
     <string name="photobooth_host_button">Host</string>
     <string name="photobooth_setup_version">Booth version %s</string>
     <string name="photobooth_setup_retry">Try again</string>

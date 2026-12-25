@@ -3,56 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Photobooth: status</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: sans-serif; }
-  body { padding: 24px; box-sizing: border-box; }
-  h1 { font-size: 40px; margin: 0 0 16px; }
-  #banner { display: none; background: #b00020; color: #fff; font-size: 32px; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
-  table { border-collapse: collapse; font-size: 32px; }
-  td { padding: 10px 24px 10px 0; }
-  td:first-child { color: #9aa; }
-</style>
+<title>Booth status</title>
+<link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<h1>Photobooth: status</h1>
-<p><a href="/admin" id="back" style="color:#4ddcc6;font-size:24px">← Back</a></p>
-<div id="banner">Phone unreachable, retrying…</div>
-<table id="t"></table>
+<body class="page home">
+<header class="bar"><button id="back" class="round" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Status</h1></header>
+<section id="now" class="card"><h2 id="nowTitle">Checking the booth…</h2><p id="nowText"></p></section>
+<div id="parts"></div>
+<section class="card">
+  <label class="switch"><span><b>Tell me when something changes</b><small>A sound and a buzz while this page is open</small></span><input id="alerts" type="checkbox"></label>
+</section>
+<section class="card">
+  <h2>What happened</h2>
+  <ul id="events"></ul>
+</section>
 <script src="/hostlock.js"></script>
-<script>
-  document.getElementById('back').onclick = e => { e.preventDefault(); go('/admin'); };
-  const rows = [
-    ['Version', s => s.version],
-    ['Address', s => s.ip + ':' + s.port],
-    ['Uptime', s => s.uptimeSec + ' s'],
-    ['Battery', s => s.batteryPercent + '%' + (s.charging ? ' (charging)' : '')],
-    ['Camera app in foreground', s => s.cameraInForeground ? 'yes' : 'no'],
-    ['Stream viewer', s => s.stream.viewer ?? 'none'],
-    ['Stream bound', s => s.stream.bound ? 'yes' : 'no'],
-    ['Stream fps', s => s.stream.fps],
-    ['Stream size', s => s.stream.width ? s.stream.width + '×' + s.stream.height : '-'],
-    ['Stream unavailable', s => s.stream.unavailableReason ?? '-'],
-    ['Battery temperature', s => s.batteryTempC === null ? '-' : s.batteryTempC + ' °C'],
-    ['Last update', () => new Date().toLocaleTimeString()],
-  ];
-  async function poll() {
-    try {
-      const r = await fetch('/api/status', {cache: 'no-store'});
-      if (r.status === 401) return location.replace('/login?next=/admin');
-      if (!r.ok) throw new Error(r.status);
-      const s = await r.json();
-      // a tablet login still reads the status once the admin one has expired
-      if (s.role !== 'admin') return location.replace('/login?next=/admin');
-      document.getElementById('t').innerHTML =
-        rows.map(([k, f]) => '<tr><td>' + k + '</td><td>' + f(s) + '</td></tr>').join('');
-      document.getElementById('banner').style.display = 'none';
-    } catch (e) {
-      document.getElementById('banner').style.display = 'block';
-    }
-  }
-  poll();
-  setInterval(poll, 2000);
-</script>
+<script src="/health.js"></script>
+<script src="/status.js"></script>
 </body>
 </html>

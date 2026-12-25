@@ -55,7 +55,7 @@ android {
         buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"\"")
         buildConfigField("String", "DEFAULT_DRIVE_CLIENT_ID", "\"\"")
         // shown to the host; the tablet reloads its page when it changes
-        buildConfigField("String", "BOOTH_VERSION", "\"5\"")
+        buildConfigField("String", "BOOTH_VERSION", "\"6\"")
         buildConfigField("String", "DEFAULT_DRIVE_CLIENT_SECRET", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

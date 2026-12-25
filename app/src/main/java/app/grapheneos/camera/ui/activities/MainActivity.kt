@@ -90,6 +90,7 @@ import app.grapheneos.camera.photobooth.PhotoboothHost
 import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.photobooth.PhotoboothService
 import app.grapheneos.camera.photobooth.PhotoboothSetup
+import app.grapheneos.camera.photobooth.PhotoboothStandby
 import app.grapheneos.camera.photobooth.RemoteCapture
 import app.grapheneos.camera.ui.BottomTabLayout
 import app.grapheneos.camera.ui.CountDownTimerUI
@@ -1934,7 +1935,10 @@ open class MainActivity : AppCompatActivity(),
 
     override fun onDestroy() {
         super.onDestroy()
-        if (javaClass == MainActivity::class.java) PhotoboothHost.close() // Janky Photobooth
+        if (javaClass == MainActivity::class.java) { // Janky Photobooth
+            PhotoboothHost.close()
+            PhotoboothStandby.close()
+        }
         camConfig.stopAwaitingCameraReturn()
         SensorOrientationChangeNotifier.clearInstance()
         thumbnailLoaderExecutor.shutdownNow()

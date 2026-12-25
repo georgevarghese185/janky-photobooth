@@ -30,6 +30,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -47,7 +48,8 @@ class MainActivity : Activity() {
     private val network = Executors.newCachedThreadPool()
     private val finder by lazy { Finder(this) { probe(it) } }
     private val hostLock by lazy { HostLock(this, prefs, { address }) { web.loadUrl(it) } }
-    private val sharer by lazy { Sharer(this, hostLock) }
+    private val tabletLock by lazy { TabletLock(this) }
+    private val sharer by lazy { Sharer(this, hostLock, tabletLock) }
     private lateinit var prefs: SharedPreferences
     private lateinit var root: FrameLayout
     private lateinit var panel: LinearLayout
@@ -95,6 +97,7 @@ class MainActivity : Activity() {
         }
         showSearching()
         network.execute { sharer.clear() }
+        tabletLock.start()
         hostLock.park() // in case the app was closed with the gallery open
     }
 
@@ -104,6 +107,16 @@ class MainActivity : Activity() {
         web.onResume()
         connected = false
         search()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        tabletLock.resumed()
+    }
+
+    override fun onPause() {
+        tabletLock.paused()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -116,6 +129,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        tabletLock.stop()
         network.shutdownNow()
         web.destroy()
         super.onDestroy()
@@ -295,7 +309,10 @@ class MainActivity : Activity() {
     private fun showSearching() {
         asking = false
         showPanel(getString(R.string.searching), getString(R.string.searching_help))
-        panel.addView(ProgressBar(this), 0, LinearLayout.LayoutParams(dp(56), dp(56)).apply { bottomMargin = dp(24) })
+        panel.addView(ProgressBar(this), 0, LinearLayout.LayoutParams(dp(44), dp(44)).apply { bottomMargin = dp(24) })
+        panel.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+        }, 0, LinearLayout.LayoutParams(dp(180), dp(180)))
         button(R.string.type_address, false) { typeAddress() }
     }
 

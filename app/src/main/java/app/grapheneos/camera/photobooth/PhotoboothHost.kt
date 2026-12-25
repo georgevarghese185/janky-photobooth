@@ -177,6 +177,12 @@ object PhotoboothHost {
         fun close() = activity.runOnUiThread(onClose)
 
         @JavascriptInterface
+        fun standby() = activity.runOnUiThread {
+            onClose()
+            PhotoboothStandby.show(activity)
+        }
+
+        @JavascriptInterface
         fun shareText(text: String) =
             send(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text))
 

@@ -60,6 +60,7 @@ class PhotoboothService : Service() {
         SessionHistory.init(applicationContext)
         Slideshow.init(applicationContext)
         Headline.init(applicationContext)
+        Kiosk.init(applicationContext)
         PhotoboothSession.init(applicationContext)
         Auth.init(applicationContext)
         Drive.init(applicationContext)
