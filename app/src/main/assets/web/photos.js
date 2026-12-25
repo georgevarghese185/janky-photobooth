@@ -163,7 +163,7 @@ function showLink(group) {
 }
 $('linkClose').onclick = () => { $('link').hidden = true; };
 $('linkShare').onclick = async () => {
-  if (app) return app.shareText(linkUrl);
+  if (app || phone) return (app || phone).shareText(linkUrl);
   try {
     await navigator.clipboard.writeText(linkUrl);
     toast('Link copied');
@@ -184,6 +184,7 @@ const base64 = blob => new Promise((resolve, reject) => {
 /** To the share menu: Android's in the app, the browser's own on a phone. Elsewhere it downloads them. */
 async function share(ids, from) {
   if (busy || !ids.length) return;
+  if (phone) return phone.sharePhotos(JSON.stringify(ids));
   busy = true;
   const label = from.textContent;
   const reset = () => { from.textContent = label; from.disabled = false; busy = false; };

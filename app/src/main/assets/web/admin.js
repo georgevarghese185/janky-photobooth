@@ -264,7 +264,9 @@ $('mirrorOn').onchange = async () => {
   else $('mirrorOn').checked = !on;
 };
 
+if (phone) $('logout').textContent = 'Close';
 $('logout').onclick = async () => {
+  if (phone) return phone.close();
   if (app) return lock();
   if (await call('POST', '/api/logout')) toLogin();
 };
@@ -273,6 +275,20 @@ $('toStatus').onclick = e => { e.preventDefault(); go('/status.html'); };
 $('toPhone').onclick = () => {
   $('hostQr').src = '/api/admin/host-qr';
   $('phoneHelp').hidden = false;
+};
+let hostUrl = '';
+$('phoneSend').onclick = async () => {
+  if (!hostUrl) return;
+  if (app || phone) return (app || phone).shareText(hostUrl);
+  try {
+    if (navigator.share) await navigator.share({url: hostUrl});
+    else {
+      await navigator.clipboard.writeText(hostUrl);
+      $('phoneSend').textContent = 'Copied';
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') prompt('Copy this link', hostUrl);
+  }
 };
 $('phoneClose').onclick = () => { $('phoneHelp').hidden = true; };
 
@@ -317,6 +333,7 @@ async function loadStatus() {
       (s.batteryTempC === null ? '' : ', ' + Math.round(s.batteryTempC) + ' °C' + (hot ? ' (hot)' : ''))),
   );
   $('build').textContent = s.build;
+  hostUrl = s.ip ? 'https://' + s.ip + ':' + s.port + '/admin' : '';
   $('slideshowOn').checked = s.slideshow;
   if (!loadedHeadline) $('headline').value = s.headline;
   loadedHeadline = true;

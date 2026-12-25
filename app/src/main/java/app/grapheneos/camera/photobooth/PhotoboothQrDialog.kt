@@ -22,8 +22,10 @@ import com.google.zxing.qrcode.QRCodeWriter
 
 object PhotoboothQrDialog {
 
-    /** The tablet's address, or with [host] the host's page for another phone. */
-    fun show(activity: Activity, host: Boolean = false) {
+    fun show(activity: Activity) = prepare(activity) { showCode(activity, it) }
+
+    /** Runs [then] with the booth's address once it's ready. Else says what's missing, or asks for a password. */
+    fun prepare(activity: Activity, then: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 37 &&
             activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -35,16 +37,16 @@ object PhotoboothQrDialog {
             message(activity, R.string.photobooth_server_not_running)
             return
         }
-        val url = NetworkInfo.serverUrl(port)?.let { if (host) it + "admin" else it }
+        val url = NetworkInfo.serverUrl(port)
         if (url == null) {
             message(activity, R.string.photobooth_no_network)
             return
         }
         Auth.init(activity.applicationContext)
-        if (!Auth.hasPassword()) {
-            setPassword(activity, host)
-            return
-        }
+        if (Auth.hasPassword()) then(url) else setPassword(activity) { then(url) }
+    }
+
+    private fun showCode(activity: Activity, url: String) {
         val dm = activity.resources.displayMetrics
         val sizePx = (minOf(dm.widthPixels, dm.heightPixels) * 0.7f).toInt()
         val pad = (16 * dm.density).toInt()
@@ -79,14 +81,14 @@ object PhotoboothQrDialog {
         }
 
         MaterialAlertDialogBuilder(activity)
-            .setTitle(if (host) R.string.photobooth_qr_host_title else R.string.photobooth_qr_title)
+            .setTitle(R.string.photobooth_qr_title)
             .setView(layout)
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.photobooth_reset_password) { _, _ -> confirmReset(activity) }
             .show()
     }
 
-    private fun setPassword(activity: Activity, host: Boolean = false) {
+    private fun setPassword(activity: Activity, then: () -> Unit) {
         val pad = (20 * activity.resources.displayMetrics.density).toInt()
         fun field(hintId: Int) = EditText(activity).apply {
             setHint(hintId)
@@ -119,7 +121,7 @@ object PhotoboothQrDialog {
                 else -> {
                     Auth.setPassword(pw)
                     dialog.dismiss()
-                    show(activity, host)
+                    then()
                 }
             }
         }

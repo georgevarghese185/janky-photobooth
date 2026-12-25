@@ -84,6 +84,19 @@ object PhotoboothSetup {
         val wifi = Row(activity, rows, R.string.photobooth_setup_wifi)
         val drive = Row(activity, rows, R.string.photobooth_setup_drive)
         val tablet = Row(activity, rows, R.string.photobooth_setup_tablet)
+        rows.addView(
+            MaterialButton(activity).apply {
+                setText(R.string.photobooth_setup_host)
+                textSize = 17f
+                minHeight = (60 * density).toInt()
+                setOnClickListener {
+                    dialog?.dismiss()
+                    PhotoboothHost.open(activity)
+                }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = pad / 2 }
+        )
         rows.addView(TextView(activity).apply {
             text = activity.getString(R.string.photobooth_setup_version, BuildConfig.BOOTH_VERSION)
             textSize = 12f
@@ -93,7 +106,6 @@ object PhotoboothSetup {
             .setTitle(R.string.photobooth_setup_title)
             .setView(ScrollView(activity).apply { addView(rows) })
             .setPositiveButton(R.string.photobooth_setup_close, null)
-            .setNeutralButton(R.string.photobooth_setup_host) { _, _ -> PhotoboothQrDialog.show(activity, host = true) }
             .show()
         dialog = shown
 

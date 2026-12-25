@@ -3,6 +3,7 @@
  * these pages, or forgetting them, locks them again. On the host's own phone they stay open.
  */
 const app = window.BoothApp;
+const phone = window.BoothHost; // these pages opened on the camera phone itself
 let leaving = false; // answers that come in now must not send us to the login page
 let moving = false; // to another of the host's pages
 

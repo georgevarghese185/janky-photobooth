@@ -17,7 +17,7 @@
 
 <div class="tiles">
   <button id="toPhotos" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg><b>All photos</b><small>Find, share or resend a group’s photos</small></button>
-  <button id="toPhone" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg><b>Use my own phone</b><small>Open this page on another phone</small></button>
+  <button id="toPhone" class="card"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg><b>Use another phone</b><small>Scan a code or send yourself a link</small></button>
 </div>
 
 <section class="card">
@@ -113,15 +113,15 @@
 
 <div id="phoneHelp" class="scrim" hidden>
   <div class="modal small" role="dialog" aria-labelledby="phoneTitle">
-    <h2 id="phoneTitle">Use my own phone</h2>
+    <h2 id="phoneTitle">Use another phone</h2>
     <div class="qr"><img id="hostQr" alt="QR code for this page"></div>
     <ol>
       <li>Join the same Wi-Fi as the booth.</li>
-      <li>Scan this with your phone’s camera.</li>
+      <li>Scan this, or send yourself the link.</li>
       <li>Your phone warns that the page isn’t private. That’s normal for the booth: open the details and continue.</li>
       <li>Type the booth password.</li>
     </ol>
-    <div class="foot"><button id="phoneClose" class="pill">Close</button></div>
+    <div class="foot"><button id="phoneClose" class="pill">Close</button><button id="phoneSend" class="pill primary">Send link</button></div>
   </div>
 </div>
 <script src="/health.js"></script>

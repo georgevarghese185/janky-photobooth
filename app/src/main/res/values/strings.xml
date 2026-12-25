@@ -244,9 +244,9 @@
     <string name="photobooth_setup_title">Set up the booth</string>
     <string name="photobooth_setup_ready">Ready to go!</string>
     <string name="photobooth_setup_close">Done</string>
-    <string name="photobooth_setup_host">Host controls</string>
+    <string name="photobooth_setup_host">Open host controls</string>
+    <string name="photobooth_host_button">Host</string>
     <string name="photobooth_setup_version">Booth version %s</string>
-    <string name="photobooth_qr_host_title">Scan with your own phone</string>
     <string name="photobooth_setup_retry">Try again</string>
     <string name="photobooth_setup_wifi">Wi-Fi</string>
     <string name="photobooth_setup_wifi_ok">Connected. Put the tablet on the same Wi-Fi.</string>
