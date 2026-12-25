@@ -2,7 +2,7 @@
 
 A photobooth made from two devices you already have. An Android phone is the camera, a tablet is the screen, and guests take their photos home by scanning a QR code.
 
-**[See what every screen looks like](https://github.com/ImaRandomJosh/janky-photobooth/releases/tag/v12)**
+**[See what every screen looks like](docs/screenshots/)**
 
 ## How it works
 
