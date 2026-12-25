@@ -5,17 +5,17 @@
  * Space: 4, 8, 12, 16, 20, 24, 32. Corners: 20 for surfaces, 14 for controls.
  * Type: 32 title, 20 heading, 17 label, 15 supporting text.
  */
-html:has(body.home) { background: #121415; }
+html:has(body.home) { background: #161212; }
 body.home {
-  --bg: #121415; --surface-1: #1b1e1f; --surface-2: #26292b; --surface-3: #323638; --line: rgba(255, 255, 255, 0.075);
-  --text: #f1f3f2; --text-2: #a7adab;
+  --bg: #161212; --surface-1: #231d1c; --surface-2: #312928; --surface-3: #403635; --line: rgba(255, 226, 218, 0.09);
+  --text: #f5f0ee; --text-2: #b8aba7;
   --emerald: #4fa787; --emerald-text: #83cbb0; --emerald-tint: rgba(79, 167, 135, 0.13);
   --coral: #d9786a; --coral-text: #efa296; --coral-tint: rgba(217, 120, 106, 0.12);
   --ease: cubic-bezier(0.3, 0, 0.2, 1);
   /* the shared pieces from app.css, in these colours */
-  --surface: var(--bg); --container: var(--surface-1); --low: #141617; --high: var(--surface-2); --highest: var(--surface-3);
+  --surface: var(--bg); --container: var(--surface-1); --low: #1a1514; --high: var(--surface-2); --highest: var(--surface-3);
   --on-surface: var(--text); --variant: var(--text-2); --outline-variant: var(--line);
-  --secondary: var(--emerald); --on-secondary: #fff; --primary: #eceeed; --on-primary: #171a1b; --error: var(--coral-text);
+  --secondary: var(--emerald); --on-secondary: #fff; --primary: #f1e9e6; --on-primary: #1e1716; --error: var(--coral-text);
 
   box-sizing: border-box; max-width: 640px; height: auto; margin: 0 auto; padding: 8px 16px 48px;
   background: var(--bg); color: var(--text); font: 400 17px/24px var(--body); user-select: auto; -webkit-tap-highlight-color: transparent;
@@ -48,10 +48,10 @@ body.home {
 .home button.round { width: 48px; min-height: 48px; padding: 0; border-radius: 14px; }
 .home > header button.pill { min-height: 48px; }
 .home button.primary, .home form > button, .home #headlineForm button { background: var(--primary); color: var(--on-primary); }
-.home button.primary:active:not(:disabled), .home form > button:active:not(:disabled), .home #headlineForm button:active:not(:disabled) { background: #cfd3d1; }
+.home button.primary:active:not(:disabled), .home form > button:active:not(:disabled), .home #headlineForm button:active:not(:disabled) { background: #d8cdc9; }
 .home :is(button, summary, a, input):focus-visible { outline: 2px solid var(--emerald-text); outline-offset: 2px; }
 .home input:not([type=checkbox]) { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 52px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--low); color: var(--text); font: 400 17px/24px var(--body); }
-.home input::placeholder { color: #7d8482; }
+.home input::placeholder { color: #8d807c; }
 .home form { max-width: none; gap: 12px; }
 .home form p { margin: 0; }
 .home form p > label:has(> input:not([type=checkbox])) { display: grid; gap: 6px; }
@@ -63,7 +63,7 @@ body.home {
 .home .switch b { font-size: 17px; line-height: 24px; }
 .home .switch small { display: block; }
 .home .switch input { width: 52px; height: 32px; border-radius: 16px; background: var(--surface-3); transition: background-color 220ms var(--ease); }
-.home .switch input::after { left: 3px; top: 3px; width: 26px; height: 26px; background: #f7f8f7; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: translate 220ms var(--ease); }
+.home .switch input::after { left: 3px; top: 3px; width: 26px; height: 26px; background: #faf7f6; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: translate 220ms var(--ease); }
 .home .switch input:checked { background: var(--emerald); }
 .home .switch input:checked::after { translate: 20px 0; }
 
@@ -187,7 +187,7 @@ body.home {
 
 /* ---- sheets ---- */
 
-.home .scrim { z-index: 5; padding: 16px; background: rgba(8, 10, 10, 0.72); backdrop-filter: blur(6px); animation: appear-soft 200ms var(--ease); }
+.home .scrim { z-index: 5; padding: 16px; background: rgba(12, 8, 8, 0.72); backdrop-filter: blur(6px); animation: appear-soft 200ms var(--ease); }
 @keyframes appear-soft { from { opacity: 0; } }
 .home .modal.small { width: min(420px, 100%); max-height: 100%; gap: 20px; padding: 24px 20px 20px; overflow: auto; border: 0; border-radius: 24px; background: var(--surface-1); }
 .home .modal.small p { color: var(--text-2); font-size: 15px; line-height: 22px; }
