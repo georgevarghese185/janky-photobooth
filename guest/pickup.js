@@ -39,7 +39,11 @@ async function readList(response) {
 }
 
 export function pickup(drive, rootId) {
-  if (!driveId.test(rootId)) throw new Error('Set PHOTOBOOTH_ROOT_ID to the private Drive folder ID')
+  // A previous private root may stay available while its existing links expire.
+  const roots = Array.isArray(rootId) ? [...rootId] : [rootId]
+  if (roots.length < 1 || roots.length > 2 || !roots.every(id => typeof id === 'string' && driveId.test(id))) {
+    throw new Error('Configure a valid private Drive folder ID for each pickup root')
+  }
   // Simultaneous photo requests can use one in-flight read. Never cache an authorization.
   const reading = new Map()
 
@@ -47,7 +51,7 @@ export function pickup(drive, rootId) {
     const meta = await drive.metadata(id)
     const folder = parentOf(meta, 'application/json')
     check(meta.name === 'pickup.json' && Number(meta.size) > 0 && Number(meta.size) <= manifestLimit)
-    check(parentOf(await drive.metadata(folder), folderType) === rootId)
+    check(roots.includes(parentOf(await drive.metadata(folder), folderType)))
     const list = await readList(await drive.media(id))
     check(list?.version === 1 && typeof list.secretSha256 === 'string' && /^[a-f0-9]{64}$/.test(list.secretSha256))
     check(typeof list.expiresAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(list.expiresAt) &&

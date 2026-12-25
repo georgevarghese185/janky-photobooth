@@ -86,6 +86,22 @@ test('expiry rechecked for every image and only disclosed after the key matches'
   assert.equal((await get('/api/set', auth + 'A')).status, 404)
 })
 
+test('a root change keeps only the explicitly configured folders available', async () => {
+  const drive = fixture(images)
+  const previous = 'previous_booth_root'
+  const resolve = pickup(drive, [rootId, previous])
+  assert.equal((await resolve(auth)).count, 4)
+  drive.entries.get(folder).meta.parents = [previous]
+  assert.equal((await resolve(auth)).count, 4)
+  await assert.rejects(pickup(drive, rootId)(auth), { status: 404 })
+  drive.entries.get(folder).meta.parents = ['unrelated_folder']
+  await assert.rejects(resolve(auth), { status: 404 })
+  await assert.rejects(resolve(auth, 0), { status: 404 })
+  for (const bad of [[], ['', previous], [rootId, '../wrong'], [rootId, previous, 'third_folder'], undefined]) {
+    assert.throws(() => pickup(drive, bad), /private Drive folder/)
+  }
+})
+
 test('rejects trash, moved files, cross-session files and malformed lists', async () => {
   const invalid = [
     [folder, { parents: ['other_root_id'] }], [folder, { trashed: true }],

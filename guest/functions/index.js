@@ -5,6 +5,7 @@ import { googleDrive } from './runtime/drive.js'
 
 const reader = defineString('PHOTOBOOTH_DRIVE_READER')
 const root = defineString('PHOTOBOOTH_ROOT_ID')
+const previousRoot = defineString('PHOTOBOOTH_PREVIOUS_ROOT_ID', { default: '' })
 
 // Anyone can load the shell. The handler requires the session's bearer key for
 // every list and JPEG. Never give the browser access to the runtime identity.
@@ -21,6 +22,11 @@ export const guestPickup = onRequest({
   timeoutSeconds: 60,
   cors: false,
 }, (request, response) => {
-  handler ??= createHandler(googleDrive(), root.value())
+  if (!handler) {
+    const roots = [root.value()]
+    const previous = previousRoot.value()
+    if (previous) roots.push(previous)
+    handler = createHandler(googleDrive(), roots)
+  }
   return handler(request, response)
 })

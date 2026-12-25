@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.net.URI
 import java.util.Properties
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -50,6 +51,7 @@ android {
         targetSdk = 37
         versionCode = 95
         versionName = versionCode.toString()
+        buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -70,6 +72,15 @@ android {
             val pickupTest = providers.gradleProperty("pickupTest").isPresent
             applicationIdSuffix = if (pickupTest) ".pickup" else ".dev"
             resValue("string", "app_name", if (pickupTest) "Booth Pickup Test" else "Janky Photobooth d")
+            // Only the side-by-side rehearsal app may default to a specific guest server.
+            if (pickupTest) {
+                providers.gradleProperty("pickupOrigin").orNull?.let { origin ->
+                    val url = URI.create(origin)
+                    require(origin.length <= 255 && url.scheme == "https" && !url.host.isNullOrEmpty() &&
+                        origin == "https://" + url.host) { "pickupOrigin must be an HTTPS hostname without a path" }
+                    buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"${origin}\"")
+                }
+            }
             // isDebuggable = false
         }
 

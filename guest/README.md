@@ -71,7 +71,7 @@ firebase deploy --only functions:guestPickup --project PROJECT_ID
 
 The predeploy script stages the handler and four production assets in the generated `functions/runtime/` directory. The function scales to zero, with a maximum of two instances. In Google Cloud Console, open Cloud Run and copy the **guestpickup** service's HTTPS `run.app` origin for the tablet. The CLI's `cloudfunctions.net/guestPickup` URL contains a path and will fail the app's origin check. Do not append `/p` or the session key. Open `/p` with a test QR and compare downloaded files to the originals. Verify anonymous requests to `/api/set` and `/api/photos/0` get a 404. Rehearse with the largest edited JPEG the camera produces. [Firebase lists a 10 MB limit for each streaming response](https://firebase.google.com/docs/functions/quotas), which applies per file.
 
-To move from a manual sample folder to the Pixel, share its own **Photobooth** folder with the same reader as Viewer, change `PHOTOBOOTH_ROOT_ID` and redeploy. This also works for a different Drive owner. A new root invalidates links to sets under the previous root, so wait for any outstanding guest links to expire before switching. Remove reader access to the old root when finished.
+To move from a sample to the Pixel or change Drive owners, give the same reader Viewer access to the new **Photobooth** folder and set `PHOTOBOOTH_ROOT_ID` to its ID. To keep outstanding links working, set the optional Firebase parameter `PHOTOBOOTH_PREVIOUS_ROOT_ID` to the old ID before redeploying. Both roots must remain private. Once the old links expire, clear that parameter, redeploy and remove the old folder's reader permission. Each QR still authorizes only its own session.
 
 ## What the QR unlocks
 
@@ -90,6 +90,22 @@ The QR contains `https://your-site/p#LIST_ID.SECRET`. Anyone with that link can 
 
 Expiry prevents new reads. It cannot recall files already loaded. Deleting the list revokes future access without deleting any JPEGs. Do not share or log QR screenshots from real sessions.
 
+## Camera rehearsal
+
+Build a separate **Booth Pickup Test** app with the guest origin preset. Replace the example host with your deployed HTTPS hostname, without a path or trailing slash.
+
+```sh
+./gradlew -PpickupTest -PpickupOrigin=https://photos.example.com :app:assembleDebug
+```
+
+Only this debug variant reads the build option. An explicit value saved in **Admin → Guest downloads** takes priority, including when the operator has turned private pickup off. Check **Use the private guest page** and the exact origin before taking photos. Never put client credentials in Gradle options.
+
+1. On the Pixel, open the test app and use the booth QR control to set its password. On the same Wi-Fi, open the booth address on the tablet and compare the certificate fingerprint with the phone.
+2. On the operator's device open `/admin`, enter the device client's ID and secret once, then choose **Connect Google Drive**. Approve the displayed code at [Google device sign-in](https://www.google.com/device) using the test account. Verify **Check folder** opens the configured Drive root. Each new installation needs its own authorization. See [Google Drive setup](../PHOTOBOOTH.md#google-drive-auth-admin-page).
+3. Use the controller to take four pictures and end the session. Scan the QR from a separate phone. Start a one-photo session and make sure the first link still loads four pictures. Restart the camera and check **Recover a guest link** for both sets.
+
+For an emulator, use a simulated camera and forward a loopback port with ADB. The optional `BoothEmulatorSetupTest` prepares the HTTPS server for a controller test. It runs only on a `ranchu` emulator with the `.pickup` package and the instrumentation argument `-e boothRehearsal setup`. Supply a random password of at least 24 characters via the app's private `no_backup/rehearsal-password` file. The test removes that input, leaves existing passwords unchanged and exports the public TLS certificate to `cache/booth.cer`. Trust that certificate for this test connection only. Keep Google credentials outside the repository and use the normal admin login.
+
 ## Wedding rehearsal and recovery
 
 - Capture five shots, delete one, select a frame or filter and end the session. Check the QR shows four and the Drive folder stays restricted. Test portrait, landscape and framed shots.
@@ -98,4 +114,4 @@ Expiry prevents new reads. It cannot recall files already loaded. Deleting the l
 - Interrupt the Pixel's network during upload and restart the app. After reconnection check **Admin → Guest downloads → Recover a guest link**. Match the time and photo count with the group before sharing. If an upload permanently fails, retrieve the kept originals on the Pixel.
 - If the guest service is unavailable, turn off private pickup and save to use the existing anyone-with-link Drive folder QR for future sessions. Previously queued sessions keep their original mode. For a missed private set, the host can recover and share only its kept pictures.
 
-The public demo has passed the two reported phone tests. The live Firebase test used a private, manually prepared Drive session with four sample JPEGs. Desktop Chrome showed all four previews, the original files matched the samples byte for byte, and anonymous, incorrect-key and out-of-range requests were rejected. The Pixel-generated session, new iPhone guide on a physical phone and full venue rehearsal still need verification.
+The Android 15 Pixel 7 emulator passed the controller API rehearsal with a simulated camera, real Google authorization, Drive uploads and live Firebase downloads. Four photos and then one photo downloaded in capture order and matched the originals byte for byte. The first QR and the earlier sample link still worked. Missing keys, mixed session keys and out-of-range requests failed. Both sessions appeared in recovery after a restart. The physical Pixel, Samsung tablet, full-size wedding photos and updated iPhone guide still need a venue rehearsal.

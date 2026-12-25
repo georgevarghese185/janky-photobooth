@@ -1,6 +1,7 @@
 package app.grapheneos.camera.photobooth
 
 import android.content.Context
+import app.grapheneos.camera.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -37,7 +38,8 @@ internal class PickupSettings(val origin: String, val days: Int) {
         private fun prefs(context: Context) = context.getSharedPreferences("pickup", Context.MODE_PRIVATE)
 
         fun read(context: Context): PickupSettings {
-            val raw = prefs(context).getString("settings", null) ?: return PickupSettings("", 7)
+            val raw = prefs(context).getString("settings", null)
+                ?: return PickupSettings(BuildConfig.DEFAULT_PICKUP_ORIGIN, 7)
             val saved = JSONObject(raw)
             return PickupSettings(saved.getString("origin"), saved.getInt("days"))
         }

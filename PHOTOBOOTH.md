@@ -85,12 +85,13 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
 - Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.
 - The OAuth client ID and secret ("TVs and Limited Input devices" client) are entered once on the admin page and stored on the phone. They are never committed to the repo.
-- The refresh token is stored in plain SharedPreferences (already excluded from backups). No extra encryption and no automatic expiry: "Disconnect" on the admin page revokes it, or revoke it from the Google account.
-- The OAuth app in Google Cloud must be published to "Production" (tokens in "Testing" mode expire after 7 days).
-- One-time Google Cloud setup: create a project, enable the **Google Drive API**, configure the OAuth consent screen and publish it, then create the client.
+- The phone stores the refresh token in private SharedPreferences excluded from backups. **Disconnect** requests revocation. Access can also be revoked from the Google account.
+- For a rehearsal, enable the **Google Drive API**, configure the OAuth consent screen, leave the app in **Testing**, add the operator as a test user and create the device client. Only the operator signs in.
+- Google [expires Drive authorizations after seven days in Testing](https://support.google.com/cloud/answer/15549945?hl=en). Reconnect before an event and check a fresh upload. Guest links expire independently of the operator's sign-in.
 - Sign-in finishes on the phone even if the admin page is closed. A restart of the app before approval means starting again.
 - A `Photobooth` folder the app made earlier is reused; a missing or trashed one is recreated ("Check folder").
 
 ## Build
 - Change `applicationId` to `com.georgevm.janky_photobooth` (Android IDs can't contain hyphens).
 - "Janky Photobooth" is only the launcher app name and the package name. Everything shown inside the app (web pages, messages, photo album, certificate) says "Photobooth".
+- For an isolated test install with a preset guest server, see [the pickup rehearsal](guest/README.md#camera-rehearsal).
