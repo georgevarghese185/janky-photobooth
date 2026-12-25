@@ -30,11 +30,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 ## Controller web app (tablet)
 - Look: [docs/design/](docs/design/) (mockups and design system). Fonts are served by the phone.
 - A welcome screen explains the steps; "Start session" opens the booth. It returns for every new session.
-- Live preview: MJPEG over HTTP(S). WebRTC may come later if the lag is bad.
+- Live preview: MJPEG over HTTP(S), 1280x960 for 4:3 (1280x720 for 16:9), up to 15 fps. WebRTC may come later if the lag is bad.
 - Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
   - After the countdown, "Hold still…" shows until the phone reports the picture is taken (focusing can delay it). Only then the shutter beep, flash and shrink-to-stack animation, on the tablet and the viewfinder.
 - A photo stack (latest shot and count) opens a gallery of the current session; guests can delete photos or keep taking more. Swiping left/right changes photo; pinching zooms (up to 4x), and one finger then drags.
-- An "End session" button, shown only once the session has at least one photo.
+- On a wide landscape tablet the controls sit beside the preview, so it uses the full height. Otherwise they sit below it.
+- The gallery's "Done, get our photos" button ends the session and leads to the QR code. It needs at least one photo.
 - Only photos taken from the tablet belong to the session. Shots taken with the phone's own shutter (operator test shots) are saved as usual but never shown in the strip or uploaded.
 
 ## Viewfinder screen (optional)

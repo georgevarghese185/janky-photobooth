@@ -33,6 +33,13 @@ function setSplit(on) {
   live.hidden = true;
 }
 
+/** Fills the space around the preview with a soft glow of its colours. */
+function drawAmbient() {
+  if (split || screen !== 'booth' || document.hidden || !live.naturalWidth) return;
+  const canvas = $('ambient');
+  canvas.getContext('2d').drawImage(live, 0, 0, canvas.width, canvas.height);
+}
+
 const toLogin = () => location.replace('/login?next=/');
 
 function showBanner(text) {
@@ -800,5 +807,6 @@ $('take').onclick = connect;
 $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $('fullscreen').hidden = !!document.fullscreenElement; };
 
+setInterval(drawAmbient, 500);
 refreshSession();
 poll();
