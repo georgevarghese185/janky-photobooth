@@ -26,10 +26,17 @@ async function call(method, url, data) {
   return null;
 }
 
-function cell(row, content) {
-  const td = document.createElement('td');
-  td.append(content); // strings become text nodes: the label is whatever a client sent
-  row.appendChild(td);
+/** A name people recognise, from what the browser says about itself. */
+function deviceName(label) {
+  if (/iPhone/.test(label)) return 'iPhone';
+  if (/iPad/.test(label)) return 'iPad';
+  const android = label.match(/Android [^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/);
+  if (android && android[1] !== 'K') return android[1].startsWith('SM-X') ? 'Samsung tablet (' + android[1] + ')' : android[1];
+  if (/Android/.test(label)) return 'Android device';
+  if (/Macintosh/.test(label)) return 'Mac';
+  if (/Windows/.test(label)) return 'Windows computer';
+  if (/X11/.test(label)) return 'Computer, or a tablet’s browser';
+  return (label.match(/\(([^)]*)\)/) || [])[1] || 'Unknown device';
 }
 
 async function refresh() {
@@ -37,26 +44,25 @@ async function refresh() {
   if (!r) return;
   const data = await r.json();
   $('fingerprint').textContent = data.certFingerprint;
-  const rows = data.tokens.map(t => {
-    const row = document.createElement('tr');
-    // "Mozilla/5.0 (Linux; Android 10; K) …" → "Linux; Android 10; K"
-    const platform = t.label.match(/\(([^)]*)\)/);
-    cell(row, (platform ? platform[1] : t.label || 'unknown') + (t.current ? ' (you)' : ''));
-    row.lastChild.title = t.label;
-    cell(row, t.role === 'admin' ? 'host' : 'tablet');
-    cell(row, new Date(t.lastSeen).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}));
-    if (t.current) {
-      cell(row, '');
-    } else {
+  $('devices').replaceChildren(...data.tokens.map(t => {
+    const row = document.createElement('li');
+    const name = document.createElement('b');
+    name.textContent = deviceName(t.label) + (t.current ? ' (you)' : '');
+    const seen = document.createElement('small');
+    seen.textContent = (t.role === 'admin' ? 'Host' : 'Booth screen') + ' · last used ' +
+      new Date(t.lastSeen).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'});
+    const text = document.createElement('span');
+    text.append(name, seen);
+    row.append(text);
+    if (!t.current) {
       const button = document.createElement('button');
       button.textContent = 'Sign out';
       button.onclick = () => revoke('/api/admin/tokens/' + t.id);
-      cell(row, button);
+      row.append(button);
     }
     return row;
-  });
-  $('devices').replaceChildren(...rows);
-  $('devicesSummary').textContent = rows.length;
+  }));
+  $('devicesSummary').textContent = data.tokens.length;
 }
 
 async function revoke(url) {
@@ -265,6 +271,9 @@ $('mirrorOn').onchange = async () => {
 };
 
 if (phone) $('logout').textContent = 'Close';
+// the tablet app has no picture picker
+$('framePick').hidden = !!app;
+$('frameElsewhere').hidden = !app;
 $('logout').onclick = async () => {
   if (phone) return phone.close();
   if (app) return lock();

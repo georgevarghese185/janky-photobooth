@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
 import app.grapheneos.camera.BuildConfig
 import app.grapheneos.camera.R
@@ -67,7 +68,7 @@ object PhotoboothSetup {
         return true
     }
 
-    fun show(activity: Activity) {
+    fun show(activity: ComponentActivity) {
         if (activity.isFinishing || activity.isDestroyed || dialog?.isShowing == true) return
         Auth.init(activity.applicationContext)
         Drive.init(activity.applicationContext)

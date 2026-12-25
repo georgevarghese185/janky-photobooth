@@ -81,16 +81,14 @@
 <p>Optional: a picture with see-through areas, placed on top of every photo. PNG or WebP, about as large as the camera’s photos. Photos are cropped to its shape. It starts with the next group.</p>
 <p id="frameInfo"></p>
 <p><img id="framePreview" alt="Current frame" hidden></p>
-<p><label>Upload a frame <input id="frameFile" type="file" accept="image/png,image/webp"></label></p>
+<p id="framePick"><label class="filepick" for="frameFile">Choose a picture</label><input id="frameFile" type="file" accept="image/png,image/webp"></p>
+<p id="frameElsewhere" hidden>To add a frame, open this page on the camera phone or your own phone.</p>
 <p><button id="removeFrame" hidden>Remove frame</button></p>
 <p id="frameError" class="error" role="alert"></p>
 </details>
 <details class="card">
 <summary>Signed-in devices <small id="devicesSummary"></small></summary>
-<div class="scroll"><table>
-  <thead><tr><th>Device</th><th>Used as</th><th>Last seen</th><th></th></tr></thead>
-  <tbody id="devices"></tbody>
-</table></div>
+<ul id="devices"></ul>
 <p><button id="signOutAll">Sign out all tablets</button></p>
 </details>
 <details class="card">

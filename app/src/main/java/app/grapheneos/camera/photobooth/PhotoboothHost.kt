@@ -17,11 +17,14 @@ import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.grapheneos.camera.BuildConfig
@@ -43,7 +46,7 @@ object PhotoboothHost {
     private var dialog: Dialog? = null
 
     /** A button on the camera screen, in builds made for a booth. */
-    fun addButton(activity: Activity) {
+    fun addButton(activity: ComponentActivity) {
         if (BuildConfig.DEFAULT_DRIVE_CLIENT_ID.isEmpty()) return
         val content = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         if (content.findViewWithTag<MaterialButton>(BUTTON_TAG) != null) return
@@ -67,7 +70,7 @@ object PhotoboothHost {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun open(activity: Activity) {
+    fun open(activity: ComponentActivity) {
         if (activity.isFinishing || activity.isDestroyed || dialog?.isShowing == true) return
         Auth.init(activity.applicationContext)
         val port = PhotoboothService.currentPort
@@ -81,6 +84,15 @@ object PhotoboothHost {
         val attributes = "Path=/; HttpOnly; Secure; SameSite=Strict"
         val cookies = CookieManager.getInstance()
 
+        // Android's picture picker, for uploading a photo frame
+        var picked: ValueCallback<Array<Uri>>? = null
+        val picker = activity.activityResultRegistry.register(
+            "photobooth_host_picture", ActivityResultContracts.GetContent()
+        ) { uri ->
+            picked?.onReceiveValue(if (uri == null) null else arrayOf(uri))
+            picked = null
+        }
+
         val web = WebView(activity)
         val shown = Dialog(activity, android.R.style.Theme_Material_NoActionBar)
         web.apply {
@@ -88,8 +100,22 @@ object PhotoboothHost {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            webChromeClient = WebChromeClient() // confirm()
+            webChromeClient = object : WebChromeClient() { // also shows confirm()
+                override fun onShowFileChooser(
+                    view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams,
+                ): Boolean {
+                    picked?.onReceiveValue(null) // WebView wants an answer to every request
+                    picked = callback
+                    return try {
+                        picker.launch("image/*")
+                        true
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w(TAG, "No picture picker", e)
+                        picked = null
+                        false
+                    }
+                }
+            }
             webViewClient = object : WebViewClient() {
                 /** Links that leave the booth, like the Drive folder, open in the browser. */
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -130,6 +156,8 @@ object PhotoboothHost {
         shown.setOnDismissListener {
             Auth.revoke(token.id)
             cookies.setCookie(origin, "$COOKIE=; Max-Age=0; $attributes")
+            picked = null
+            picker.unregister()
             web.destroy()
             if (dialog === shown) dialog = null
         }
