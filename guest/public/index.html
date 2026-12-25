@@ -13,6 +13,8 @@
 <body>
   <svg aria-hidden="true" width="0" height="0" class="symbols">
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
     <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6"/></symbol>
   </svg>
   <main>
@@ -57,7 +59,11 @@
   </main>
   <dialog aria-labelledby="photo-title">
     <div class="toolbar"><strong id="photo-title"></strong><button id="close" type="button" autofocus>Close ✕</button></div>
-    <img id="full" alt="">
+    <div id="stage">
+      <img id="before" alt="" draggable="false"><img id="full" alt="" draggable="false"><img id="after" alt="" draggable="false">
+      <button id="back" type="button" aria-label="Previous photo"><svg aria-hidden="true"><use href="#left"/></svg></button>
+      <button id="forward" type="button" aria-label="Next photo"><svg aria-hidden="true"><use href="#right"/></svg></button>
+    </div>
     <p id="single-hint" role="status"></p>
     <button class="primary" id="single" type="button"><svg aria-hidden="true"><use href="#download"/></svg>Save this photo</button>
   </dialog>

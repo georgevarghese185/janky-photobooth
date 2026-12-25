@@ -10,7 +10,6 @@ const hint = $('#hint')
 const primary = $('#save')
 const details = $('details')
 const dialog = $('dialog')
-const full = $('#full')
 let names = []
 let start = 0
 let items = []
@@ -45,22 +44,202 @@ function howToSave(selection) {
   return 'If asked to download multiple files, tap “Allow”.'
 }
 
+// ---- full-screen photo: swipe to the next one, pinch or double-tap to zoom ----
+
+const stage = $('#stage')
+const slideMs = 230
+const maxZoom = 5
+const pointers = new Map() // fingers on the photo, by pointerId
+const zoom = { scale: 1, x: 0, y: 0 }
+let slides = [$('#before'), $('#full'), $('#after')]
+let viewed = null
+let swipe = null // where a one-finger swipe started
+let sliding = 0
+let lastTap = null
+let turning = false // loading the next group of photos
+
+const ready = () => items.filter(item => item.file)
+const beside = by => ready()[ready().indexOf(viewed) + by]
+/** Whether there's anything that way, in this group or another. */
+const more = by => !!beside(by) || (by < 0 ? start > 0 : start + items.length < names.length)
+
+function fill(img, item) {
+  if (!item) img.removeAttribute('src')
+  else if (img.src !== item.url) img.src = item.url
+}
+
+function draw(drag = 0) {
+  slides[0].style.transform = 'translateX(calc(-100% - 16px + ' + drag + 'px))'
+  slides[1].style.transform = 'translate(' + (zoom.x + drag) + 'px, ' + zoom.y + 'px) scale(' + zoom.scale + ')'
+  slides[2].style.transform = 'translateX(calc(100% + 16px + ' + drag + 'px))'
+}
+
 function showPhoto(item) {
+  viewed = item
+  swipe = null
+  Object.assign(zoom, { scale: 1, x: 0, y: 0 })
+  for (const img of slides) img.style.transition = ''
+  ;['before', 'full', 'after'].forEach((id, i) => { slides[i].id = id })
+  fill(slides[0], beside(-1))
+  fill(slides[1], item)
+  fill(slides[2], beside(1))
+  draw()
   $('#photo-title').textContent = 'Photo ' + (item.index + 1) + ' of ' + names.length
-  full.src = item.url
-  full.alt = $('#photo-title').textContent
+  slides[0].alt = slides[2].alt = ''
+  slides[1].alt = $('#photo-title').textContent
+  $('#back').hidden = !more(-1)
+  $('#forward').hidden = !more(1)
   const single = $('#single')
   single.hidden = apple && !canShare([item])
   $('#single-hint').textContent = single.hidden
     ? 'Touch and hold this photo, then choose Save to Photos or Add to Photos.'
     : howToSave([item])
   single.onclick = () => save([item], $('#single-hint'))
+  if (dialog.open) return
   if (typeof dialog.showModal === 'function') dialog.showModal()
   else window.open(item.url, '_blank', 'noopener')
 }
 
+/** Slides the photos into place from wherever the finger left them. */
+function slide(by) {
+  const width = stage.clientWidth + 16
+  for (const img of slides) img.style.transition = 'transform ' + slideMs + 'ms ease-out'
+  draw(-by * width)
+  sliding = setTimeout(() => settle(by), slideMs)
+}
+
+function settle(by) {
+  clearTimeout(sliding)
+  sliding = 0
+  const next = by && beside(by)
+  if (!next) return showPhoto(viewed)
+  // reuse the image that slid in, so nothing has to be decoded again
+  if (by > 0) slides.push(slides.shift())
+  else slides.unshift(slides.pop())
+  showPhoto(next)
+}
+
+/** To the next photo, also across groups. Only one group is kept in memory. */
+async function step(by) {
+  if (sliding || turning || !viewed) return
+  if (beside(by)) {
+    Object.assign(zoom, { scale: 1, x: 0, y: 0 })
+    return slide(by)
+  }
+  if (!more(by)) return slide(0)
+  turning = true
+  $('#photo-title').textContent = 'Loading…'
+  for (const img of slides) img.removeAttribute('src')
+  draw()
+  await page(by < 0 ? start - pageSize : start + pageSize)
+  turning = false
+  if (!dialog.open) return
+  const next = by < 0 ? ready().at(-1) : ready()[0]
+  if (next) showPhoto(next)
+  else dialog.close()
+}
+
+function clampZoom() {
+  const img = slides[1]
+  const fit = Math.min(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight) || 0
+  const limit = (natural, box) => Math.max(0, (natural * fit * zoom.scale - box) / 2)
+  const x = limit(img.naturalWidth, img.clientWidth)
+  const y = limit(img.naturalHeight, img.clientHeight)
+  zoom.x = Math.min(x, Math.max(-x, zoom.x))
+  zoom.y = Math.min(y, Math.max(-y, zoom.y))
+}
+
+const fromCentre = (x, y) => {
+  const box = stage.getBoundingClientRect()
+  return { x: x - box.left - box.width / 2, y: y - box.top - box.height / 2 }
+}
+
+/** Zooms so the spot that was at `before` ends up at `after`. */
+function zoomTo(scale, before, after = before) {
+  scale = Math.min(maxZoom, Math.max(1, scale))
+  const ratio = scale / zoom.scale
+  zoom.x = after.x - (before.x - zoom.x) * ratio
+  zoom.y = after.y - (before.y - zoom.y) * ratio
+  zoom.scale = scale
+  clampZoom()
+  draw()
+}
+
+function pinch() {
+  const [a, b] = [...pointers.values()]
+  return { ...fromCentre((a.x + b.x) / 2, (a.y + b.y) / 2), apart: Math.hypot(a.x - b.x, a.y - b.y) || 1 }
+}
+
+stage.onpointerdown = event => {
+  if (event.button || turning || event.target.closest('button')) return
+  if (sliding) {
+    // a quick second swipe doesn't wait for the first to finish
+    const shift = new DOMMatrix(getComputedStyle(slides[1]).transform).m41
+    settle(Math.abs(shift) < stage.clientWidth / 8 ? 0 : -Math.sign(shift))
+  }
+  try { stage.setPointerCapture(event.pointerId) } catch { /* the finger is already up */ }
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  swipe = pointers.size === 1 && zoom.scale === 1 ? { x: event.clientX, y: event.clientY } : null
+  if (pointers.size > 1) {
+    lastTap = null
+    draw()
+  }
+}
+
+const pulled = x => {
+  const distance = x - swipe.x
+  return more(distance > 0 ? -1 : 1) ? distance : distance / 3 // resists at both ends
+}
+
+stage.onpointermove = event => {
+  const last = pointers.get(event.pointerId)
+  if (!last) return
+  const before = pointers.size === 2 && pinch()
+  const now = { x: event.clientX, y: event.clientY }
+  pointers.set(event.pointerId, now)
+  if (before) {
+    const after = pinch()
+    zoomTo(zoom.scale * after.apart / before.apart, before, after)
+  } else if (swipe) draw(pulled(event.clientX))
+  else if (zoom.scale > 1 && pointers.size === 1) {
+    zoom.x += now.x - last.x
+    zoom.y += now.y - last.y
+    clampZoom()
+    draw()
+  }
+}
+
+stage.onpointerup = stage.onpointercancel = event => {
+  if (!pointers.delete(event.pointerId)) return
+  const from = swipe
+  swipe = null
+  if (event.type === 'pointercancel') return from ? slide(0) : undefined
+  const dx = from ? event.clientX - from.x : 0
+  const dy = from ? event.clientY - from.y : 0
+  if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy)) return void step(dx < 0 ? 1 : -1)
+  if (from && Math.abs(dx) > 8) return slide(0)
+  if (pointers.size) return
+  draw()
+  const quick = lastTap && event.timeStamp - lastTap.time < 300 &&
+    Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 30
+  lastTap = quick ? null : { time: event.timeStamp, x: event.clientX, y: event.clientY }
+  if (quick) zoomTo(zoom.scale > 1 ? 1 : 2.5, fromCentre(event.clientX, event.clientY))
+}
+
+$('#back').onclick = () => step(-1)
+$('#forward').onclick = () => step(1)
+dialog.onkeydown = event => {
+  if (event.key === 'ArrowLeft') step(-1)
+  if (event.key === 'ArrowRight') step(1)
+}
 $('#close').onclick = () => dialog.close()
-dialog.onclose = () => full.removeAttribute('src')
+dialog.onclose = () => {
+  clearTimeout(sliding)
+  sliding = 0
+  viewed = null
+  pointers.clear()
+  for (const img of slides) img.removeAttribute('src')
+}
 
 function showSingles() {
   details.open = true

@@ -130,6 +130,31 @@ test('network retry fetches only the missing file', async t => {
   assert.deepEqual(downloads, names)
 })
 
+test('an open photo steps to the next ones, across groups, and closes', async t => {
+  const { $, sent } = await phone(t, { ios: true, count: 7 })
+  const dialog = $('dialog')
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false; dialog.onclose() }
+  const slid = () => new Promise(resolve => setTimeout(resolve, 260))
+  $('.tile:nth-child(5)').click()
+  assert.equal($('#photo-title').textContent, 'Photo 5 of 7')
+  $('#forward').click()
+  await slid()
+  assert.equal($('#photo-title').textContent, 'Photo 6 of 7')
+  $('#forward').click()
+  await slid()
+  assert.equal($('#photo-title').textContent, 'Photo 7 of 7')
+  assert.ok($('#forward').hidden)
+  $('#single').click()
+  assert.deepEqual(sent[0].files.map(file => file.name), ['test-6.jpg'])
+  $('#back').click()
+  await slid()
+  assert.equal($('#photo-title').textContent, 'Photo 6 of 7')
+  $('#close').click()
+  assert.equal(dialog.open, false)
+  assert.ok(!$('#full').hasAttribute('src'))
+})
+
 for (const [response, title] of [[200, 'No photos yet'], [404, 'Link unavailable'], [410, 'Link expired'], [503, 'Couldn’t load photos']]) {
   test('helpful unavailable state for ' + response, async t => {
     const { $, requests } = await phone(t, { count: 0, response })

@@ -53,7 +53,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Uploads and deletes share one ordered queue: deleting a photo mid-session queues a Drive delete between the uploads.
 - End session freezes the ordered selection and delivery mode. Show upload progress, then the QR.
   - **Drive folder** is the default. The app enables anyone-with-link viewing for the session folder.
-  - **Private guest page** is opt-in. Follow the [guest server setup](guest/README.md). The Pixel uploads a private list of the kept, successfully uploaded JPEGs. It never grants folder access in this mode. The QR opens an expiring HTTPS link with a new key per session.
+  - **Private guest page** is opt-in. Follow the [guest server setup](guest/README.md). The Pixel uploads a private list of the kept, successfully uploaded JPEGs. It never grants folder access in this mode. The QR opens an expiring HTTPS link with a new key per session. On that page, an open photo fills the screen: swipe for the next one, pinch or double-tap to zoom, Close at the top right.
 - If the queue stalls for 60 seconds, Drive is disconnected, or guests choose Back to booth, start a new session and keep pending work in the queue. The admin can retrieve completed private links under Guest downloads.
 - The screen reports a partial set if uploads failed. An empty private set never gets a QR. Ask the host for missing pictures.
 - A new session leaves previous links working until their expiry. Link expiry leaves the host's originals in Drive.
