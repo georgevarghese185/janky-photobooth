@@ -47,6 +47,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. Saved photos are never flipped.
 - One viewfinder at a time (newest wins).
 
+## Tablet app (Booth Controller)
+- A small separate app (`controller/`, no dependencies) that finds the booth on the Wi-Fi and shows the phone's web app full screen, with the screen kept on. The web app stays the single source of the design. A browser and the QR code still work as the backup.
+- First time: it shows the start of the booth's certificate fingerprint, and the operator checks it against the phone. After that it only accepts that certificate, at whatever address the booth has, and keeps the login when the address changes.
+- If the phone's app is reinstalled, its certificate is new, so the tablet asks to pair again.
+- If the Wi-Fi hides devices from each other's searches, the address can be typed in.
+
 ## Sessions & upload
 - Each session gets a Drive folder: `<root>/<session timestamp>`.
 - Each photo uploads as soon as it's taken.
@@ -90,7 +96,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - A checklist: Wi-Fi, Google Drive (checked with Google, not just "signed in once") and tablet. Opens from the camera settings, and by itself at app start in builds made for a booth.
 - Google Drive is one tap plus Google's code. `-PpickupTest -PdriveClient=<path>` builds Google's client file into that APK. The file stays outside the repo and the APK stays private.
 - The tablet's welcome screen warns if Drive isn't connected.
-- The phone announces itself on the Wi-Fi as `_photobooth._tcp` with its certificate fingerprint, for the coming tablet app. The QR code stays as the backup.
+- The phone announces itself on the Wi-Fi as `_photobooth._tcp` with its certificate fingerprint, for the tablet app. The QR code stays as the backup.
 
 ## Google Drive auth (admin page)
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.

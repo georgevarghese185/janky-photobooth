@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Booth Controller</string>
+    <string name="searching">Looking for the booth…</string>
+    <string name="searching_help">Open the booth app on the phone, and keep the phone and this tablet on the same Wi-Fi.</string>
+    <string name="pair_title">Is this your booth?</string>
+    <string name="pair_help">On the phone, open Booth setup and tap “Show the code”. The certificate there should start with:</string>
+    <string name="pair_yes">Yes, it matches</string>
+    <string name="pair_no">No, keep looking</string>
+    <string name="changed_title">This booth looks new</string>
+    <string name="changed_help">It isn’t the one this tablet was paired with. If the phone’s app was reinstalled, pair again.</string>
+    <string name="changed_pair">Pair again</string>
+    <string name="type_address">Type the address instead</string>
+    <string name="address_title">Address shown on the phone</string>
+    <string name="address_hint">192.168.1.20:12345</string>
+    <string name="address_bad">Type it like 192.168.1.20:12345</string>
+    <string name="address_none">No booth answered at that address.</string>
+    <string name="connect">Connect</string>
+</resources>
