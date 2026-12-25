@@ -101,6 +101,7 @@ android {
 
     androidResources {
         localeFilters += listOf("en")
+        noCompress += "task" // MediaPipe maps the face model straight from the APK
     }
 }
 
@@ -114,6 +115,7 @@ dependencies {
 
     implementation(libs.zxing.core)
     implementation(libs.nanohttpd)
+    implementation(libs.mediapipe.tasks.vision)
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

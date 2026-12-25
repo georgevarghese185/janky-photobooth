@@ -9,3 +9,10 @@
 -keepclassmembers class androidx.camera.core.internal.utils.ImageUtil {
     private static byte[] cropJpegByteArray(byte[], android.graphics.Rect, int);
 }
+
+# MediaPipe's native code finds these by name.
+-keep class com.google.mediapipe.** { *; }
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-dontwarn com.google.mediapipe.proto.**
+-dontwarn javax.annotation.processing.**
+-dontwarn javax.lang.model.**

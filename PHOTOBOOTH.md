@@ -75,9 +75,11 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - If framing fails, the unframed photo is used.
 
 ## Filters
-- Wanted next: funny face filters (hats, big ears, warped faces) that follow every face in the preview and are baked into the saved photo, plus a few "vibe" looks such as Dreamy. The current colour looks are not the main attraction.
+- Face props (Party hat, Big ears) follow every face in the preview and are drawn into the saved photo (`FaceProps.kt`, `FaceGeometry.kt`). More to come: bunny ears, funny glasses, warped faces.
+- Faces are found on the phone with MediaPipe's Face Landmarker (no Play Services). Pictures never leave the phone for this, and MediaPipe's usage statistics are switched off in the manifest. If face tracking fails, the plain preview and photo are used.
+- The model, `app/src/main/assets/face_landmarker.task`, comes from Google's Face Landmarker page.
 
-- Built-in looks (Original, B&W, Sepia, Warm, Cool, Vivid, Fade, Soft, Film, Cinema, Dreamy, Comic), picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
+- Built-in looks (Original, Dreamy, Film, B&W), picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
 - Each look is defined once (colour matrix, brightness curve, tint by brightness, glow, outlines, vignette, grain) in `PhotoFilters.kt`. The tablet stream applies it to each frame (`LiveFilter`, in YUV); saved photos get it at full resolution (`FilterRender`). The phone's own screen doesn't show it.
 - The filter in effect when the photo is saved is used. Like a frame, it makes an edited copy: the phone keeps the original, and the session gallery and Drive get the copy. The frame goes on top of the filter.
 - Admin page: "Allow filters" switch (on by default). Off hides the picker and makes every preview frame and photo Original.
