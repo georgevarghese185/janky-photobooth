@@ -8,7 +8,6 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import android.webkit.JavascriptInterface
-import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
 
@@ -18,8 +17,7 @@ import java.io.IOException
  * next time. Called on the WebView's own thread.
  */
 class Sharer(private val activity: Activity) {
-    private val folder = File(activity.cacheDir, "shared")
-    private val namePattern = Regex("[A-Za-z0-9_-]{1,80}\\.jpg")
+    private val folder = SharedPhotos.folder(activity)
 
     fun clear() {
         folder.deleteRecursively()
@@ -33,7 +31,7 @@ class Sharer(private val activity: Activity) {
 
     @JavascriptInterface
     fun add(name: String, base64: String): Boolean {
-        if (!namePattern.matches(name)) return false
+        if (!SharedPhotos.NAME.matches(name)) return false
         return try {
             File(folder, name).writeBytes(Base64.decode(base64, Base64.DEFAULT))
             true
@@ -48,7 +46,7 @@ class Sharer(private val activity: Activity) {
     @JavascriptInterface
     fun send() {
         val photos = folder.listFiles().orEmpty().sorted()
-            .map { FileProvider.getUriForFile(activity, activity.packageName + ".files", it) }
+            .map { SharedPhotos.uri(activity, it.name) }
         if (photos.isEmpty()) return
         val intent = if (photos.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, photos[0])

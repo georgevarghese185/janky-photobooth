@@ -27,13 +27,9 @@
 
         <!-- lends the photos picked in the host's gallery to the app they're shared with -->
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files"
+            android:name=".SharedPhotos"
+            android:authorities="${applicationId}.photos"
             android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/shared_files" />
-        </provider>
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
