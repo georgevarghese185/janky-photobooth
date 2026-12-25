@@ -8,7 +8,7 @@ java {
     }
 }
 
-// The tablet app: finds the booth on the Wi-Fi and shows its web app. No dependencies.
+// The tablet app: finds the booth on the Wi-Fi and shows its web app.
 android {
     compileSdk = 37
     buildToolsVersion = "37.0.0"
@@ -19,11 +19,15 @@ android {
         minSdk = 30
         // 37 would need a runtime permission for the local network
         targetSdk = 36
-        versionCode = 1
-        versionName = "1"
+        versionCode = 2
+        versionName = "2"
     }
 
     androidResources {
         localeFilters += listOf("en")
     }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx) // FileProvider, for sharing photos
 }

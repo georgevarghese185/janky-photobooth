@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.net.URLEncoder
 
 class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port) {
@@ -76,6 +77,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/|/index\\.html", Role.GUEST, "index.html"),
         script("/app\\.js", Role.GUEST, "app.js"),
         script("/frame\\.js", Role.GUEST, "frame.js"),
+        script("/health\\.js", Role.GUEST, "health.js"),
         page("/view", Role.GUEST, "view.html"),
         script("/view\\.js", Role.GUEST, "view.js"),
         get("/api/view", Role.GUEST) { viewfinderPoll() },
@@ -123,6 +125,12 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
         delete("/api/photos/([^/]+)", Role.GUEST) { deletePhoto(it.match.groupValues[1]) },
 
+        page("/photos", Role.ADMIN, "photos.html"),
+        script("/photos\\.js", Role.ADMIN, "photos.js"),
+        get("/api/admin/photos", Role.ADMIN) { allPhotos() },
+        get("/api/admin/photos/qr/([0-9A-Za-z_-]{1,40})", Role.ADMIN) { groupQr(it.match.groupValues[1]) },
+        get("/api/admin/photos/([0-9_]{1,40})", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::fullImage) },
+        get("/api/admin/photos/([0-9_]{1,40})/thumb", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::thumbImage) },
         page("/admin", Role.ADMIN, "admin.html"),
         script("/admin\\.js", Role.ADMIN, "admin.js"),
         page("/status\\.html", Role.ADMIN, "status.html"),
@@ -203,7 +211,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         if (required != null && (auth == null || !auth.role.allows(required))) {
             return when {
                 // a guest asking for an admin page is sent to the admin login
-                route.page -> redirectToLogin(if (required == Role.ADMIN) "/admin" else uri)
+                route.page -> redirectToLogin(uri)
                 auth == null -> error(Response.Status.UNAUTHORIZED, "login required")
                 else -> error(Response.Status.FORBIDDEN, "admin login required")
             }
@@ -506,22 +514,57 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         override fun getRequestStatus() = 504
     }
 
-    private fun photo(id: String): Response = withPhoto(id) { photo ->
+    private fun photo(id: String): Response = withPhoto(id) { image(fullImage(it)) }
+
+    private fun thumbnail(id: String): Response = withPhoto(id) { image(thumbImage(it)) }
+
+    private fun fullImage(photo: SessionPhoto): Response {
         val (stream, length) = SessionPhotos.open(context, photo)
-        image(
-            if (length >= 0) {
-                newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
-            } else {
-                newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
-            }
-        )
+        return if (length >= 0) {
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
+        } else {
+            newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
+        }
     }
 
-    private fun thumbnail(id: String): Response = withPhoto(id) { photo ->
+    private fun thumbImage(photo: SessionPhoto): Response {
         val jpeg = SessionPhotos.thumbnail(context, photo)
-        image(newFixedLengthResponse(
-            Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong()
-        ))
+        return newFixedLengthResponse(Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong())
+    }
+
+    // ---- the host's gallery: every session, not only the current one ----
+
+    private fun allPhotos(): Response {
+        val current = PhotoboothSession.currentId()
+        val active = PhotoboothSession.isActive()
+        val groups = JSONArray()
+        for (g in SessionHistory.groups()) {
+            val photos = JSONArray()
+            for (p in g.photos) photos.put(JSONObject().put("id", p.id).put("takenAt", p.takenAt))
+            val o = JSONObject().put("id", g.id).put("startedAt", g.startedAt).put("photos", photos)
+                .put("current", active && g.id == current)
+            UploadQueue.guestLink(g.id)?.let { (url, expiresAt) -> o.put("url", url).putOpt("expiresAt", expiresAt) }
+            groups.put(o)
+        }
+        return json(JSONObject().put("groups", groups))
+    }
+
+    private fun groupQr(sessionId: String): Response {
+        val url = UploadQueue.guestLink(sessionId)?.first ?: return notFound()
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    /** Not kept by the tablet's browser, since guests use it too. */
+    private fun pastPhoto(id: String, block: (SessionPhoto) -> Response): Response {
+        val photo = SessionHistory.find(id) ?: return notFound()
+        return try {
+            block(photo).apply { addHeader("Cache-Control", "no-store") }
+        } catch (e: IOException) { // deleted from the phone
+            notFound()
+        } catch (e: SecurityException) { // the same, for photos of an earlier install
+            notFound()
+        }
     }
 
     private fun deletePhoto(id: String): Response = withPhoto(id) { photo ->

@@ -77,6 +77,7 @@ async function poll() {
       : st.unavailableReason || (screen === 'welcome' && s.driveConnected === false
         ? 'Google Drive isn’t connected. Open Booth setup on the phone.' : ''));
 
+    $('host').classList.toggle('alert', boothProblems(s).length > 0);
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
     // another tablet may be the one capturing
     if (phase === 'idle') $('hold').hidden = !s.capturing;

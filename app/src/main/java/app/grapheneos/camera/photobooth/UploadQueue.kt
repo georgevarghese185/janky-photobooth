@@ -149,6 +149,14 @@ object UploadQueue {
         entries
     }
 
+    /** A finished session's guest link and when it expires, if it still works. */
+    fun guestLink(sessionId: String): Pair<String, String?>? = lock.withLock {
+        val session = sessions[sessionId] ?: return null
+        val url = session.shareUrl ?: return null
+        val expiry = session.expiresAt
+        if (expiry != null && !expiry.isAfter(Instant.now())) null else url to expiry?.toString()
+    }
+
     /** Retries the head op now, e.g. after Drive connects. */
     fun wake() {
         lock.withLock {

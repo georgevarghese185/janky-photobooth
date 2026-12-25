@@ -57,6 +57,7 @@ class PhotoboothService : Service() {
     override fun onCreate() {
         super.onCreate()
         // before the server starts, and before any capture can happen
+        SessionHistory.init(applicationContext)
         PhotoboothSession.init(applicationContext)
         Auth.init(applicationContext)
         Drive.init(applicationContext)

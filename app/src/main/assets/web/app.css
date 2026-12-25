@@ -313,6 +313,41 @@ body.view #shared .tip { font-size: 20px; }
 body.view #sharedCount { font-size: 18px; }
 body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
 
+/* ---- the host's way in, and the gallery behind it ---- */
+
+#host { display: none; position: fixed; left: 28px; bottom: 28px; z-index: 2; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; color: var(--on-surface); background: rgba(0, 0, 0, 0.45); opacity: 0.55; }
+body[data-screen=welcome] #host { display: flex; }
+#host.alert { opacity: 1; }
+#host.alert::after { content: ''; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--primary-container); border: 2px solid var(--surface); }
+
+body.host { height: auto; min-height: 100%; padding: 0 24px 120px; box-sizing: border-box; user-select: none; }
+.bar { display: flex; align-items: center; gap: 12px; }
+.bar > :first-child { margin-right: auto; }
+.host header.bar { position: sticky; top: 0; z-index: 2; height: auto; padding: 16px 24px; margin: 0 -24px; background: var(--surface); pointer-events: auto; }
+.host h1 { font-size: 30px; line-height: 36px; }
+.host p { margin: 2px 0 0; color: var(--variant); font-size: 15px; }
+.host p.error { color: var(--error); font-weight: 600; }
+.host section { margin-top: 22px; }
+.host h2 small { margin-left: 12px; font: 400 15px/20px var(--body); color: var(--variant); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
+.shot { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: var(--low); }
+.shot button { padding: 0; }
+.shot > :first-child { width: 100%; height: 100%; border: 0; border-radius: 0; }
+.shot img { width: 100%; height: 100%; object-fit: cover; }
+.shot .pick { position: absolute; top: 6px; right: 6px; width: 48px; height: 48px; border: 2px solid #fff; background: rgba(0, 0, 0, 0.45); color: transparent; font-size: 22px; }
+.shot.on { outline: 4px solid var(--secondary); outline-offset: -4px; }
+.shot.on .pick { background: var(--secondary); color: var(--on-secondary); }
+.shot.gone { display: none; }
+#picked { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 3; width: min(560px, 100vw - 48px); box-sizing: border-box; padding: 12px 12px 12px 24px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 9999px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); font-size: 17px; }
+#big { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: #0c0a0a; }
+#big .bar { padding: 12px 20px; }
+#strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+#strip img { flex: none; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; scroll-snap-stop: always; }
+#link { z-index: 5; }
+#link .qr { width: 280px; align-self: center; background: #fff; }
+#linkQr { display: block; width: 100%; aspect-ratio: 1; }
+.host #toast { bottom: 110px; z-index: 6; }
+
 /* ---- login and admin: ordinary scrolling pages ---- */
 
 body.page { overflow: auto; padding: 24px; box-sizing: border-box; }

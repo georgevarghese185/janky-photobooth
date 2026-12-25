@@ -47,8 +47,15 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. Saved photos are never flipped.
 - One viewfinder at a time (newest wins).
 
+## All photos (host only)
+- `/photos`, admin login: every group since this was added, newest first, with its time, photos and guest QR code. For when a guest's QR code didn't work out. Opens from the small lock on the tablet's welcome screen or from the admin page.
+- Select photos and tap Share: Android's share menu in the tablet app, downloads in a browser.
+- On the tablet it locks again when it's closed or left alone for 3 minutes.
+- It only keeps references (`SessionHistory.kt`). Photos deleted by guests, or from the phone, don't show.
+- The lock gets a dot when something needs the host: Drive not connected, upload trouble, low battery, hot phone. The gallery says what.
+
 ## Tablet app (Booth Controller)
-- A small separate app (`controller/`, no dependencies) that finds the booth on the Wi-Fi and shows the phone's web app full screen, with the screen kept on. The web app stays the single source of the design. A browser and the QR code still work as the backup.
+- A small separate app (`controller/`) that finds the booth on the Wi-Fi and shows the phone's web app full screen, with the screen kept on. The web app stays the single source of the design. A browser and the QR code still work as the backup.
 - First time: it shows the start of the booth's certificate fingerprint, and the operator checks it against the phone. After that it only accepts that certificate, at whatever address the booth has, and keeps the login when the address changes.
 - If the phone's app is reinstalled, its certificate is new, so the tablet asks to pair again.
 - If the Wi-Fi hides devices from each other's searches, the address can be typed in.
@@ -69,7 +76,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Photos upload at full resolution, unchanged unless a photo frame is set.
 - Deleting a photo deletes its Drive file permanently (not to the trash).
 - No email collection.
-- Later: AirDrop / Quick Share as a second option. The QR code stays the main way.
+- No AirDrop: it didn't work from the tablet (tested December 2026), and Google's Quick Share SDK isn't out yet.
 
 ## Photo frame (optional)
 - The admin uploads one PNG or WebP with transparency on the admin page (15 MB and 24 MP at most), or removes it.

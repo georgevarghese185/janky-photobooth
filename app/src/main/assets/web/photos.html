@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photobooth: all photos</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="host">
+<header class="bar">
+  <div><h1>All photos</h1><p id="health" role="status"></p></div>
+  <button id="done" class="pill">Done</button>
+</header>
+<p id="empty" hidden>No photos yet. Each group shows up here as soon as it takes one.</p>
+<div id="groups"></div>
+
+<div id="picked" class="bar" hidden>
+  <strong id="pickedCount"></strong>
+  <button id="clear" class="pill">Clear</button>
+  <button id="share" class="pill primary">Share</button>
+</div>
+
+<div id="big" hidden>
+  <div class="bar"><strong id="bigTitle"></strong><button id="bigClose" class="pill">Close ✕</button></div>
+  <div id="strip"></div>
+  <div class="bar"><span></span><button id="bigShare" class="pill primary">Share this photo</button></div>
+</div>
+
+<div id="link" class="scrim" hidden>
+  <div class="modal small" role="dialog" aria-labelledby="linkTitle">
+    <h2 id="linkTitle">Guest link</h2>
+    <div class="qr"><img id="linkQr" alt="QR code for these photos"></div>
+    <p id="linkExpiry"></p>
+    <div class="foot"><button id="linkClose" class="pill">Close</button><button id="linkShare" class="pill primary">Share the link</button></div>
+  </div>
+</div>
+<div id="toast" role="alert" hidden></div>
+<script src="/health.js"></script>
+<script src="/photos.js"></script>
+</body>
+</html>

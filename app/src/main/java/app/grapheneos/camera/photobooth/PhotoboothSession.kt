@@ -107,6 +107,10 @@ object PhotoboothSession {
     @Synchronized
     fun currentId(): String = id
 
+    /** The current session's photos for the host's gallery, or null if there are none yet. */
+    @Synchronized
+    fun group(): PhotoGroup? = if (photos.isEmpty()) null else PhotoGroup(id, startedAt, photos.toList())
+
     /** Makes the tablet reload. Upload states aren't stored here, so nothing to save. */
     @Synchronized
     fun uploadStatusChanged() {
@@ -306,6 +310,7 @@ object PhotoboothSession {
     }
 
     private fun newSession() {
+        group()?.let(SessionHistory::add)
         val previous = id
         startedAt = System.currentTimeMillis()
         val base = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date(startedAt))

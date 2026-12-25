@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val network = Executors.newCachedThreadPool()
     private val finder by lazy { Finder(this) { probe(it) } }
+    private val sharer by lazy { Sharer(this) }
     private lateinit var prefs: SharedPreferences
     private lateinit var root: FrameLayout
     private lateinit var panel: LinearLayout
@@ -91,6 +92,7 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
         showSearching()
+        network.execute { sharer.clear() }
     }
 
     override fun onStart() {
@@ -223,6 +225,8 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             webChromeClient = WebChromeClient() // confirm() on the admin page
             webViewClient = BoothClient()
+            // only the paired booth's pages are ever loaded, see BoothClient
+            addJavascriptInterface(sharer, "BoothApp")
         }
         root.addView(web, 0, FrameLayout.LayoutParams(MATCH, MATCH))
     }

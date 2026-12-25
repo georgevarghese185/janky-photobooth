@@ -22,6 +22,7 @@
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5.500"/><circle cx="15" cy="10" r="5.500"/><circle cx="12" cy="15" r="5.500"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6ZM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.500-5.400M7.500 3v4h4"/></symbol>
 </svg>
 
@@ -102,6 +103,8 @@
   </section>
 </main>
 
+<a id="host" href="/photos" aria-label="All photos, for the host"><svg class="icon"><use href="#i-lock"/></svg></a>
+
 <div id="viewer" class="scrim" hidden>
   <div class="modal" role="dialog" aria-labelledby="viewerTitle">
     <div class="head">
@@ -151,6 +154,7 @@
 <div id="toast" role="alert" hidden></div>
 <div id="flash"></div>
 <script src="/frame.js"></script>
+<script src="/health.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
