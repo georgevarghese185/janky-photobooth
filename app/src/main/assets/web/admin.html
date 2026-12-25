@@ -20,9 +20,12 @@
   <p id="driveError" class="error" role="alert"></p>
 
   <form id="driveForm" hidden>
+    <details id="driveClient">
+    <summary>Google client</summary>
     <p>In the Google Cloud console: enable the Drive API, publish the OAuth app to “Production”, and create a client of type “TVs and Limited Input devices”.</p>
     <input id="clientId" autocomplete="off" spellcheck="false" placeholder="Client ID" aria-label="Client ID" required>
     <input id="clientSecret" type="password" autocomplete="off" placeholder="Client secret" aria-label="Client secret">
+    </details>
     <button id="connect">Connect Google Drive</button>
   </form>
 

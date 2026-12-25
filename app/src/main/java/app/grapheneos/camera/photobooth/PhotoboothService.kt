@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
 import android.os.PowerManager
@@ -48,6 +50,7 @@ class PhotoboothService : Service() {
     private var server: PhotoboothServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var announcement: NsdManager.RegistrationListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -87,6 +90,7 @@ class PhotoboothService : Service() {
             if (server == null) return START_NOT_STICKY // startServer() already called stopSelf()
             acquireLocks()
         }
+        announce()
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -131,6 +135,34 @@ class PhotoboothService : Service() {
         PhotoboothServer(applicationContext, port).apply {
             makeSecure(tls, arrayOf("TLSv1.3", "TLSv1.2"))
         }
+
+    /** Lets the tablet app find the booth on the Wi-Fi. Tried again on every app resume until it works. */
+    private fun announce() {
+        val port = currentPort ?: return
+        if (announcement != null) return
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(info: NsdServiceInfo) {}
+            override fun onServiceUnregistered(info: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
+            override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) {
+                Log.w(TAG, "Could not announce the booth: $code")
+                ContextCompat.getMainExecutor(this@PhotoboothService).execute { announcement = null }
+            }
+        }
+        try {
+            val info = NsdServiceInfo().apply {
+                serviceName = "Photobooth"
+                serviceType = "_photobooth._tcp"
+                setPort(port)
+                setAttribute("fp", TlsCert.fingerprint().replace(":", ""))
+            }
+            announcement = listener
+            getSystemService(NsdManager::class.java).registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (e: Exception) { // the QR code still works
+            Log.w(TAG, "Could not announce the booth", e)
+            announcement = null
+        }
+    }
 
     private fun acquireLocks() {
         wakeLock = getSystemService(PowerManager::class.java)
@@ -180,6 +212,8 @@ class PhotoboothService : Service() {
     }
 
     override fun onDestroy() {
+        announcement?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
+        announcement = null
         server?.stop()
         server = null
         currentPort = null

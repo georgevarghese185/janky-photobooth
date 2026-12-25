@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.io.FileInputStream
 import java.net.URI
 import java.util.Properties
@@ -52,6 +53,8 @@ android {
         versionCode = 95
         versionName = versionCode.toString()
         buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"\"")
+        buildConfigField("String", "DEFAULT_DRIVE_CLIENT_ID", "\"\"")
+        buildConfigField("String", "DEFAULT_DRIVE_CLIENT_SECRET", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -79,6 +82,20 @@ android {
                     require(origin.length <= 255 && url.scheme == "https" && !url.host.isNullOrEmpty() &&
                         origin == "https://" + url.host) { "pickupOrigin must be an HTTPS hostname without a path" }
                     buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"${origin}\"")
+                }
+                // Google's client file, kept outside the repo. It ends up in the APK: keep that private.
+                providers.gradleProperty("driveClient").orNull?.let { path ->
+                    val json = JsonSlurper().parse(rootProject.file(path)) as Map<*, *>
+                    val client = json["installed"] as? Map<*, *> ?: json
+                    for ((field, key) in listOf(
+                        "DEFAULT_DRIVE_CLIENT_ID" to "client_id", "DEFAULT_DRIVE_CLIENT_SECRET" to "client_secret",
+                    )) {
+                        val value = client[key] as? String
+                        require(!value.isNullOrEmpty() && value.all { it.isLetterOrDigit() || it in "-_." }) {
+                            "driveClient has no usable $key"
+                        }
+                        buildConfigField("String", field, "\"$value\"")
+                    }
                 }
             }
             // isDebuggable = false

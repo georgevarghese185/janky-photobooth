@@ -73,7 +73,9 @@ async function poll() {
     showFilters(s.filters, s.filter);
     showMirrored(st.mirrored);
     showFrame(s.frame, st.width, st.height);
-    showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone' : st.unavailableReason);
+    showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone'
+      : st.unavailableReason || (screen === 'welcome' && s.driveConnected === false
+        ? 'Google Drive isn’t connected. Open Booth setup on the phone.' : ''));
 
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
     // another tablet may be the one capturing

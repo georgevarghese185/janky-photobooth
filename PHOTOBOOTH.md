@@ -86,6 +86,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The picker is disabled during a countdown or capture. If filtering fails, the unfiltered photo is used.
 - Grain differs frame to frame and is sized relative to the image, so the photo's grain won't match the preview pixel for pixel.
 
+## Booth setup (on the phone)
+- A checklist: Wi-Fi, Google Drive (checked with Google, not just "signed in once") and tablet. Opens from the camera settings, and by itself at app start in builds made for a booth.
+- Google Drive is one tap plus Google's code. `-PpickupTest -PdriveClient=<path>` builds Google's client file into that APK. The file stays outside the repo and the APK stays private.
+- The tablet's welcome screen warns if Drive isn't connected.
+- The phone announces itself on the Wi-Fi as `_photobooth._tcp` with its certificate fingerprint, for the coming tablet app. The QR code stays as the backup.
+
 ## Google Drive auth (admin page)
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
 - Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.

@@ -88,6 +88,7 @@ import app.grapheneos.camera.ktx.applyPreviewRatio
 import app.grapheneos.camera.notifier.SensorOrientationChangeNotifier
 import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.photobooth.PhotoboothService
+import app.grapheneos.camera.photobooth.PhotoboothSetup
 import app.grapheneos.camera.photobooth.RemoteCapture
 import app.grapheneos.camera.ui.BottomTabLayout
 import app.grapheneos.camera.ui.CountDownTimerUI
@@ -738,6 +739,7 @@ open class MainActivity : AppCompatActivity(),
             PhotoboothService.start(this)
             PhotoboothPreview.attach(this)
             RemoteCapture.attach(this)
+            if (PhotoboothSetup.shouldOpenItself(this)) requestPhotoboothPermissions { PhotoboothSetup.show(this) }
         }
         resumeOrientationSensor()
         // Check camera permission again if the user switches back to the app (maybe

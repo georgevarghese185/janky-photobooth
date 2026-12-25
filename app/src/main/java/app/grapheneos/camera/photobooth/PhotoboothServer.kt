@@ -613,6 +613,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     }
 
     private fun status(role: Role): Response {
+        PhotoboothSetup.tabletSeen()
         val bm = context.getSystemService(BatteryManager::class.java)
         val json = JSONObject().apply {
             put("app", "Photobooth")
@@ -638,6 +639,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("batteryTempC", batteryTempC() ?: JSONObject.NULL)
             put("session", PhotoboothSession.summaryJson())
             put("upload", UploadQueue.statusJson())
+            put("driveConnected", Drive.isConnected())
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)
             put("frame", frameJson())

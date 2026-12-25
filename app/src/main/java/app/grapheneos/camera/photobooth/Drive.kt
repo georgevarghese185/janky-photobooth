@@ -6,6 +6,7 @@ import android.content.res.AssetFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.webkit.MimeTypeMap
+import app.grapheneos.camera.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -71,7 +72,13 @@ object Drive {
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // a booth's own build brings its client along; one entered on the admin page wins
+        if (!p.contains(KEY_CLIENT_ID) && BuildConfig.DEFAULT_DRIVE_CLIENT_ID.isNotEmpty()) {
+            p.edit().putString(KEY_CLIENT_ID, BuildConfig.DEFAULT_DRIVE_CLIENT_ID)
+                .putString(KEY_CLIENT_SECRET, BuildConfig.DEFAULT_DRIVE_CLIENT_SECRET).apply()
+        }
+        prefs = p
     }
 
     private fun prefs() = prefs!!

@@ -100,6 +100,7 @@ function showDrive(d) {
   $('driveForm').hidden = d.state !== 'disconnected';
   $('drivePending').hidden = d.state !== 'pending';
   $('driveConnected').hidden = d.state !== 'connected';
+  if (!d.hasSecret) $('driveClient').open = true;
   // don't overwrite what's being typed
   if (!$('clientId').value) $('clientId').value = d.clientId;
   $('clientSecret').placeholder = d.hasSecret ? 'Client secret (saved)' : 'Client secret';

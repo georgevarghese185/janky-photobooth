@@ -44,7 +44,7 @@ import androidx.core.view.ViewCompat
 import app.grapheneos.camera.CamConfig
 import app.grapheneos.camera.R
 import app.grapheneos.camera.databinding.SettingsBinding
-import app.grapheneos.camera.photobooth.PhotoboothQrDialog
+import app.grapheneos.camera.photobooth.PhotoboothSetup
 import app.grapheneos.camera.ui.activities.MainActivity
 import app.grapheneos.camera.ui.activities.MoreSettings
 import com.google.android.material.color.MaterialColors
@@ -126,12 +126,12 @@ class SettingsDialog(val mActivity: MainActivity, themedContext: Context) :
             }
         }
 
-        // Janky Photobooth: show the LAN URL QR for the tablet (plain MainActivity only)
+        // Janky Photobooth: the operator's setup checklist (plain MainActivity only)
         binding.photoboothSetting.visibility =
             if (mActivity.javaClass == MainActivity::class.java) View.VISIBLE else View.GONE
         binding.photoboothSetting.setOnClickListener {
             dismiss()
-            mActivity.requestPhotoboothPermissions { PhotoboothQrDialog.show(mActivity) }
+            mActivity.requestPhotoboothPermissions { PhotoboothSetup.show(mActivity) }
         }
 
         window?.setBackgroundDrawableResource(android.R.color.transparent)

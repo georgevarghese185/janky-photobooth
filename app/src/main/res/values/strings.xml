@@ -240,7 +240,27 @@
 
     <!-- Janky Photobooth -->
     <string name="photobooth">Photobooth</string>
-    <string name="photobooth_show_qr">Show tablet QR</string>
+    <string name="photobooth_show_qr">Booth setup</string>
+    <string name="photobooth_setup_title">Set up the booth</string>
+    <string name="photobooth_setup_ready">Ready to go!</string>
+    <string name="photobooth_setup_close">Done</string>
+    <string name="photobooth_setup_retry">Try again</string>
+    <string name="photobooth_setup_wifi">Wi-Fi</string>
+    <string name="photobooth_setup_wifi_ok">Connected. Put the tablet on the same Wi-Fi.</string>
+    <string name="photobooth_setup_wifi_missing">Connect this phone to the Wi-Fi the tablet uses.</string>
+    <string name="photobooth_setup_wifi_open">Open Wi-Fi settings</string>
+    <string name="photobooth_setup_drive">Google Drive</string>
+    <string name="photobooth_setup_drive_ok">Connected as %s</string>
+    <string name="photobooth_setup_drive_checking">Checking with Google…</string>
+    <string name="photobooth_setup_drive_missing">Not connected, so guests can\'t get their photos.</string>
+    <string name="photobooth_setup_drive_connect">Connect Google Drive</string>
+    <string name="photobooth_setup_drive_code">Your code is %s. Paste it on Google\'s page, choose the booth\'s Gmail and allow access. Then come back here.</string>
+    <string name="photobooth_setup_drive_open">Copy code and open Google</string>
+    <string name="photobooth_setup_tablet">Tablet</string>
+    <string name="photobooth_setup_tablet_ok">Connected</string>
+    <string name="photobooth_setup_tablet_missing">Scan the code with the tablet.</string>
+    <string name="photobooth_setup_tablet_password">Choose a booth password first.</string>
+    <string name="photobooth_setup_tablet_qr">Show the code</string>
     <string name="photobooth_qr_title">Scan with the tablet</string>
     <string name="photobooth_no_network">Not connected to Wi-Fi. Connect the phone to the same Wi-Fi as the tablet.</string>
     <string name="photobooth_no_local_network_permission">The tablet can\'t connect without the Nearby devices permission. Allow it in the app\'s system settings, then try again.</string>
