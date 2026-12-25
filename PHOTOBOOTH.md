@@ -50,16 +50,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Each session gets a Drive folder: `<root>/<session timestamp>`.
 - Each photo uploads as soon as it's taken.
 - Uploads and deletes share one ordered queue: deleting a photo mid-session queues a Drive delete between the uploads.
-- On "End session":
-  1. Wait until the upload queue for that session is empty (show progress).
-  2. Make the folder "anyone with the link can view".
-  3. Show the QR code of the Drive folder link.
-- If the uploads make no progress for 60 s (or Drive isn't connected), the tablet shows a short message (photos are safe and will upload later; ask the host for the link) and starts a new session. The old session keeps uploading in the background and its folder is still shared once Drive recovers.
-- Once a session is ended there's no going back to it: more photos means a new session.
-- While uploads finish, "Back to booth" (after a confirm) starts a new session without showing the QR code. The old one keeps uploading and is shared, as above.
-- The QR screen tells guests to:
-  - photo the QR code so they keep the link;
-  - download their pictures soon, because they'll be deleted eventually (the admin deletes them manually).
+- End session freezes the ordered selection and delivery mode. Show upload progress, then the QR.
+  - **Drive folder** is the default. The app enables anyone-with-link viewing for the session folder.
+  - **Private guest page** is opt-in. Follow the [guest server setup](guest/README.md). The Pixel uploads a private list of the kept, successfully uploaded JPEGs. It never grants folder access in this mode. The QR opens an expiring HTTPS link with a new key per session.
+- If the queue stalls for 60 seconds, Drive is disconnected, or guests choose Back to booth, start a new session and keep pending work in the queue. The admin can retrieve completed private links under Guest downloads.
+- The screen reports a partial set if uploads failed. An empty private set never gets a QR. Ask the host for missing pictures.
+- A new session leaves previous links working until their expiry. Link expiry leaves the host's originals in Drive.
 - A "Start over" button on the camera screen returns to the welcome screen. If there are photos, it asks first, then deletes them.
 - A "Start new session" button on the QR screen starts a new session. Anyone can press it, as soon as the QR code shows.
 - Uploads retry automatically on failure, in strict order: one failing upload holds up the ones behind it until it succeeds (or fails permanently and is skipped).

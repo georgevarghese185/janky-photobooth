@@ -487,6 +487,49 @@ object Drive {
         driveCall { GoogleHttp.delete("$API/files/${GoogleHttp.encode(fileId)}", it) }
     }
 
+    fun newPickupId(): String {
+        val r = driveCall { GoogleHttp.get("$API/files/generateIds?count=1&space=drive", it) }
+        val id = r.json.optJSONArray("ids")?.optString(0)
+        if (id == null || !Pickup.validId(id)) throw DriveException("Missing Drive file ID", 503)
+        return id
+    }
+
+    /** Never request an anyone permission here, even on failure. */
+    fun writePickup(folderId: String, listId: String, content: JSONObject) {
+        require(Pickup.validId(listId) && Pickup.validId(folderId))
+        val metadata = JSONObject().put("id", listId).put("name", Pickup.NAME)
+            .put("mimeType", Pickup.MIME).put("parents", JSONArray().put(folderId))
+        try {
+            val r = driveCall {
+                GoogleHttp.createJsonFile(
+                    "$UPLOAD_API/files?uploadType=multipart&fields=id", it, metadata, content
+                )
+            }
+            if (r.code == 404) throw DriveException(SESSION_FOLDER_MISSING, 404)
+            if (idOf(r) != listId) throw DriveException("Unexpected pickup file ID", 400)
+            return
+        } catch (e: DriveException) {
+            if (e.code != 409) throw e
+        }
+
+        // The first create may have succeeded before we lost the reply. Verify before reusing it.
+        val path = "$API/files/$listId"
+        val previous = driveCall {
+            GoogleHttp.get("$path?fields=name,mimeType,parents,trashed,size", it)
+        }
+        val meta = previous.json
+        val parents = meta.optJSONArray("parents")
+        if (!previous.ok || meta.optString("name") != Pickup.NAME ||
+            meta.optString("mimeType") != Pickup.MIME || meta.optBoolean("trashed", true) ||
+            meta.optInt("size") !in 1..Pickup.MAX_BYTES || parents?.length() != 1 ||
+            parents.optString(0) != folderId
+        ) throw DriveException("Existing pickup file does not match this session", 400)
+        val media = driveCall { GoogleHttp.get("$path?alt=media", it) }
+        if (!media.ok || !Pickup.matches(content, media.json)) {
+            throw DriveException("Existing pickup content does not match this session", 400)
+        }
+    }
+
     /** Makes the folder viewable by anyone with the link, and returns that link. */
     fun shareFolder(folderId: String): String {
         require(ID_REGEX.matches(folderId))

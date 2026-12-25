@@ -50,6 +50,7 @@ object PhotoboothSession {
     private val photos = mutableListOf<SessionPhoto>() // oldest first
     private var state = ACTIVE
     private var shareUrl: String? = null
+    private var pickup: Pickup? = null
     private var frame: String? = null // pinned by the first photo; see frameName()
 
     // in memory only; times are elapsedRealtime
@@ -131,7 +132,9 @@ object PhotoboothSession {
 
     /** Null unless the current session is shared. */
     @Synchronized
-    fun shareUrl(): String? = shareUrl.takeIf { state == SHARED }
+    fun shareUrl(requestedId: String?): String? = shareUrl.takeIf {
+        state == SHARED && (requestedId == null || requestedId == id)
+    }
 
     /**
      * Ends the session and queues sharing its folder. If Drive isn't connected, a new session
@@ -139,7 +142,6 @@ object PhotoboothSession {
      */
     fun end(): JSONObject {
         val connected = Drive.isConnected() // before taking the session lock
-        val ended: String
         synchronized(this) {
             if (state != ACTIVE) return toJson()
             if (photos.isEmpty()) {
@@ -147,16 +149,17 @@ object PhotoboothSession {
                 changed()
                 return toJson()
             }
-            ended = id
-            if (connected) {
-                state = ENDING
-                changed()
-                startWatch()
-            } else {
-                giveUp("Drive not connected")
+            pickup = PickupSettings.read(appContext!!).freeze(photos.map { it.id })
+            // Persist the selection and mode before the queue can publish or the next group starts.
+            state = ENDING
+            changed()
+            val ready = UploadQueue.enqueueShare(id, pickup)
+            when {
+                ready != null -> shareReady(id, ready)
+                connected -> startWatch()
+                else -> giveUp("Drive not connected")
             }
         }
-        UploadQueue.enqueueShare(ended) // outside the session lock
         return toJson()
     }
 
@@ -199,14 +202,11 @@ object PhotoboothSession {
     }
 
     /** Picks up a session that was ending when the app stopped. Needs the upload queue. */
+    @Synchronized
     fun resume() {
-        val ending: String
-        synchronized(this) {
-            if (state != ENDING) return
-            ending = id
-            startWatch()
-        }
-        UploadQueue.enqueueShare(ending)
+        if (state != ENDING) return
+        val ready = UploadQueue.enqueueShare(id, pickup)
+        if (ready == null) startWatch() else shareReady(id, ready)
     }
 
     /** For the tablet, so no URIs. */
@@ -215,6 +215,8 @@ object PhotoboothSession {
         val o = json(withUri = false).put("revision", revision).put("state", state)
         if (state != ACTIVE) {
             val share = UploadQueue.sessionProgress(id) // the lock order allows this
+            share.put("mode", if (pickup == null) "drive" else "pickup")
+            share.putOpt("expiresAt", pickup?.expiresAt?.toString())
             if (state == SHARED) share.put("url", shareUrl)
             o.put("share", share)
         }
@@ -230,7 +232,9 @@ object PhotoboothSession {
     /** Starts a new session and tells the guests why. Lock held. */
     private fun giveUp(reason: String) {
         Log.w(TAG, "Giving up on sharing session $id: $reason")
-        notice = GIVE_UP_NOTICE
+        notice = if (pickup != null) {
+            "Your photo link isn’t ready. Ask the host for your photos."
+        } else GIVE_UP_NOTICE
         noticeAt = SystemClock.elapsedRealtime()
         stopWatch()
         newSession()
@@ -289,7 +293,10 @@ object PhotoboothSession {
             array.put(o)
         }
         val o = JSONObject().put("id", id).put("startedAt", startedAt).put("photos", array)
-        if (withUri) o.put("state", state).putOpt("shareUrl", shareUrl).putOpt("frame", frame) // the saved version
+        if (withUri) {
+            o.put("state", state).putOpt("shareUrl", shareUrl).putOpt("frame", frame)
+                .putOpt("pickup", pickup?.json())
+        }
         return o
     }
 
@@ -312,6 +319,7 @@ object PhotoboothSession {
         frame = null
         state = ACTIVE
         shareUrl = null
+        pickup = null
     }
 
     private fun file() = AtomicFile(File(appContext!!.filesDir, PATH))
@@ -346,6 +354,7 @@ object PhotoboothSession {
         photos.clear()
         photos.addAll(loaded)
         frame = saved.optString("frame").ifEmpty { null }
+        pickup = if (saved.has("pickup")) Pickup.read(saved.getJSONObject("pickup")) else null
         shareUrl = saved.optString("shareUrl").ifEmpty { null }
         state = when (saved.optString("state")) {
             ENDING -> ENDING

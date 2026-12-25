@@ -49,6 +49,16 @@ object GoogleHttp {
     ): GoogleResponse =
         request("POST", url, accessToken, "application/json; charset=UTF-8", json.toString(), headers)
 
+    /** Multipart/related for a small, create-only Drive document. */
+    fun createJsonFile(
+        url: String, accessToken: String, metadata: JSONObject, content: JSONObject,
+    ): GoogleResponse {
+        val boundary = java.util.UUID.randomUUID().toString()
+        val part = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+        val body = "$part$metadata\r\n$part$content\r\n--$boundary--\r\n"
+        return request("POST", url, accessToken, "multipart/related; boundary=$boundary", body)
+    }
+
     fun delete(url: String, accessToken: String): GoogleResponse =
         request("DELETE", url, accessToken, null, null)
 

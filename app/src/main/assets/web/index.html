@@ -90,10 +90,11 @@
       <h1>Your photos are ready!</h1>
       <div class="tip">
         <span class="dot coral"><svg class="icon"><use href="#i-camera"/></svg></span>
-        <p><b>Take a photo of this QR code so you don't lose your link!</b><br>
-          <small>(Pictures will be deleted in a few days)</small></p>
+        <p><b id="shareInstruction">Scan this code with your phone’s camera.</b><br>
+          <span id="iphoneHelp" hidden></span>
+          <small id="shareDetail">Open the link to get your photos.</small></p>
       </div>
-      <p id="splitNote">The QR code is on the big screen. Guests can photograph it from there.</p>
+      <p id="splitNote">Scan the QR code on the big screen with your phone’s camera.</p>
       <button id="again" class="pill primary"><svg class="icon"><use href="#i-restart"/></svg><span id="againLabel">Start new session</span></button>
     </div>
   </section>

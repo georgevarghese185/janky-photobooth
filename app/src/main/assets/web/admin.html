@@ -40,6 +40,26 @@
   </div>
 </div>
 
+<h2>Guest downloads</h2>
+<form id="pickupForm" hidden>
+  <p>Choose what the QR code opens when you end a session. Existing links stay the same.</p>
+  <p><label><input id="pickupOn" type="checkbox"> Use the private guest page</label></p>
+  <div id="pickupFields" hidden>
+    <p>Use your configured server with access to the booth folder. The sample site cannot serve real photos.</p>
+    <p><label>Guest site address <input id="pickupOrigin" type="url" autocomplete="off" spellcheck="false" placeholder="https://photos.example.com"></label></p>
+    <p><label>Link lifetime in days <input id="pickupDays" type="number" min="1" max="30" value="7" required></label></p>
+  </div>
+  <p id="driveSharing">Anyone with the QR link can view the session folder on Google Drive.</p>
+  <button id="savePickup">Save delivery settings</button>
+  <p id="pickupResult" role="status"></p>
+</form>
+<details>
+  <summary>Recover a guest link</summary>
+  <p>Check the time and photo count before sharing a link. Anyone with it can download that set until expiry.</p>
+  <button id="recentPickups">Show active guest links</button>
+  <ul id="pickupLinks"></ul>
+</details>
+
 <h2>Photo frame</h2>
 <p>Optional. A PNG or WebP with transparent areas, placed on top of every photo. The whole frame always shows: the photo is cropped to the frame’s shape, so match it to how the phone is mounted. Use an image about as large as the camera’s photos. A change applies from the next session.</p>
 <p id="frameInfo"></p>

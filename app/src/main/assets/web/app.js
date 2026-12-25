@@ -735,6 +735,16 @@ function drawShared(data) {
   $('sharedCount').textContent = !all ? done + ' of ' + total + ' photos uploaded'
     : total === 1 ? 'Your photo is uploaded' : 'All ' + total + ' photos uploaded';
   $('sharedCount').classList.toggle('partial', !all);
+  const pickup = data.share?.mode === 'pickup';
+  $('shareInstruction').textContent = pickup
+    ? 'Scan with your camera and tap Save.'
+    : 'Scan with your camera to open your Google Drive folder.';
+  $('iphoneHelp').hidden = !pickup;
+  const action = done === 1 ? 'Save Image' : done <= 6 ? 'Save ' + done + ' Images' : 'Save Images';
+  $('iphoneHelp').textContent = 'On iPhone, choose “' + action + '” in the menu.';
+  $('shareDetail').textContent = !all ? 'Ask the host for any missing photos.'
+    : pickup ? 'Everyone can scan. Link expires ' + new Date(data.share.expiresAt).toLocaleString() + '.'
+    : 'Everyone in your group can scan this code.';
   if (shownShareId !== data.id) {
     shownShareId = data.id;
     $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);

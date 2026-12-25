@@ -1,0 +1,8 @@
+*
+!public/
+!public/**
+!package*.json
+!server.js
+!drive.js
+!pickup.js
+!check-drive.js

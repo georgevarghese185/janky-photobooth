@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "expiresAt": "2099-01-08T18:00:00Z",
+  "secretSha256": "979ccae686bc78cbe90892a9dcae7fecae7223ba988f012fac1e75e651431af5",
+  "files": [
+    "jpeg_kept_0001",
+    "jpeg_kept_0003",
+    "jpeg_kept_0004",
+    "jpeg_kept_0005"
+  ]
+}

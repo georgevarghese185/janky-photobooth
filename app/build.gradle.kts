@@ -66,8 +66,10 @@ android {
         }
 
         getByName("debug") {
-            applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Janky Photobooth d")
+            // Test pickup alongside a working booth without replacing its data or signing key.
+            val pickupTest = providers.gradleProperty("pickupTest").isPresent
+            applicationIdSuffix = if (pickupTest) ".pickup" else ".dev"
+            resValue("string", "app_name", if (pickupTest) "Booth Pickup Test" else "Janky Photobooth d")
             // isDebuggable = false
         }
 
@@ -102,6 +104,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.nanohttpd)
 
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.ext.junit.ktx)
     androidTestImplementation(libs.androidx.test.rules)

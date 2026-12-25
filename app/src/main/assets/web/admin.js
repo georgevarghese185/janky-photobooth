@@ -199,6 +199,60 @@ $('removeFrame').onclick = async () => {
   if (r) showFrame((await r.json()).frame);
 };
 
+function togglePickup() {
+  const enabled = $('pickupOn').checked;
+  $('pickupFields').hidden = !enabled;
+  $('pickupOrigin').disabled = !enabled;
+  $('pickupOrigin').required = enabled;
+  $('pickupDays').disabled = !enabled;
+  $('driveSharing').hidden = enabled;
+  $('pickupResult').textContent = '';
+}
+
+async function loadPickup() {
+  const r = await call('GET', '/api/admin/pickup');
+  if (!r) return;
+  const settings = await r.json();
+  $('pickupOrigin').value = settings.origin;
+  $('pickupOn').checked = !!settings.origin;
+  $('pickupDays').value = settings.days;
+  togglePickup();
+  $('pickupForm').hidden = false;
+}
+
+$('pickupOn').onchange = togglePickup;
+$('pickupForm').oninput = () => { $('pickupResult').textContent = ''; };
+$('pickupForm').onsubmit = async e => {
+  e.preventDefault();
+  $('savePickup').disabled = true;
+  const r = await call('POST', '/api/admin/pickup', {
+    mode: $('pickupOn').checked ? 'pickup' : 'drive',
+    origin: $('pickupOn').checked ? $('pickupOrigin').value.trim() : '',
+    days: Number($('pickupDays').value) || 7,
+  });
+  $('savePickup').disabled = false;
+  $('pickupResult').textContent = r ? 'Delivery settings saved.' : $('message').textContent;
+};
+
+$('recentPickups').onclick = async () => {
+  const list = $('pickupLinks');
+  list.replaceChildren();
+  const r = await call('GET', '/api/admin/pickup/recent');
+  if (!r) return;
+  const {links} = await r.json();
+  if (!links.length) list.textContent = 'No active guest links.';
+  for (const entry of links) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.textContent = entry.session + ' · ' + entry.count + (entry.count === 1 ? ' photo' : ' photos');
+    link.href = entry.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    item.append(link, ' · Expires ' + new Date(entry.expiresAt).toLocaleString());
+    list.append(item);
+  }
+};
+
 async function loadFilters() {
   const r = await call('GET', '/api/admin/filters');
   if (r) $('filtersOn').checked = (await r.json()).enabled;
@@ -230,6 +284,7 @@ $('logout').onclick = async () => {
 refresh();
 drive();
 loadFrame();
+loadPickup();
 loadFilters();
 loadMirror();
 setInterval(refresh, 10000);

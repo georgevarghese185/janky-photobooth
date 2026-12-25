@@ -118,7 +118,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         post("/api/session/end", Role.GUEST) { endSession() },
         post("/api/session/next", Role.GUEST) { nextSession() },
         post("/api/session/leave", Role.GUEST) { json(PhotoboothSession.leave()) },
-        get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr() },
+        get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr(it.session.parameters["s"]?.firstOrNull()) },
         get("/api/photos/([^/]+)", Role.GUEST) { photo(it.match.groupValues[1]) },
         get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
         delete("/api/photos/([^/]+)", Role.GUEST) { deletePhoto(it.match.groupValues[1]) },
@@ -133,6 +133,12 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         },
         post("/api/admin/password", Role.ADMIN, ::changePassword),
         post("/api/logout", Role.ADMIN, ::logout),
+        get("/api/admin/pickup", Role.ADMIN) { json(PickupSettings.read(context).json()) },
+        post("/api/admin/pickup", Role.ADMIN, ::configurePickup),
+        get("/api/admin/pickup/recent", Role.ADMIN) {
+            json(JSONObject().put("links", UploadQueue.recentPickups()))
+        },
+
         get("/api/admin/drive", Role.ADMIN) { json(Drive.toJson()) },
         post("/api/admin/drive/connect", Role.ADMIN, ::connectDrive),
         post("/api/admin/drive/cancel", Role.ADMIN) { Drive.cancel(); json(Drive.toJson()) },
@@ -343,6 +349,27 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return noContent()
     }
 
+    private fun configurePickup(request: Request): Response {
+        val body = request.body
+        val origin = body?.opt("origin") as? String
+            ?: return error(Response.Status.BAD_REQUEST, "Choose a delivery mode")
+        val mode = body.optString("mode")
+        if (!((mode == "drive" && origin.isEmpty()) || (mode == "pickup" && origin.isNotBlank()))) {
+            return error(Response.Status.BAD_REQUEST, "Choose a delivery mode and check the site address")
+        }
+        val settings = try {
+            val normalized = origin.trim().removeSuffix("/")
+            require(mode == "drive" || normalized.isNotEmpty())
+            PickupSettings(normalized, body.optInt("days"))
+        } catch (_: IllegalArgumentException) {
+            return error(Response.Status.BAD_REQUEST, "Enter an HTTPS origin and 1 to 30 days")
+        }
+        if (!settings.store(context)) {
+            return error(Response.Status.INTERNAL_ERROR, "Could not save pickup settings")
+        }
+        return json(settings.json())
+    }
+
     private fun connectDrive(request: Request): Response = drive {
         Drive.connect(
             request.body?.optString("clientId") ?: "",
@@ -460,8 +487,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         }
 
     /** Only ever encodes the current session's link, never anything from the request. */
-    private fun shareQr(): Response {
-        val url = PhotoboothSession.shareUrl() ?: return notFound()
+    private fun shareQr(sessionId: String?): Response {
+        val url = PhotoboothSession.shareUrl(sessionId) ?: return notFound()
         return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
             .apply { addHeader("Cache-Control", "no-store") }
     }
