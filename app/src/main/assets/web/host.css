@@ -5,20 +5,22 @@
  * Space: 4, 8, 12, 16, 20, 24, 32. Corners: 20 for surfaces, 14 for controls.
  * Type: 32 title, 20 heading, 17 label, 15 supporting text.
  */
-html:has(body.home) { background: #161212; }
+html:has(body.home) { background: radial-gradient(70% 100% at 100% 0, rgba(255, 178, 155, 0.065), transparent), radial-gradient(70% 100% at 0 0, rgba(195, 174, 245, 0.06), transparent), #161212; background-size: 100% 220px, 100% 220px, auto; background-repeat: no-repeat; }
 body.home {
   --bg: #161212; --surface-1: #231d1c; --surface-2: #312928; --surface-3: #403635; --line: rgba(255, 226, 218, 0.09);
   --text: #f5f0ee; --text-2: #b8aba7;
   --emerald: #4fa787; --emerald-text: #83cbb0; --emerald-tint: rgba(79, 167, 135, 0.13);
   --coral: #d9786a; --coral-text: #efa296; --coral-tint: rgba(217, 120, 106, 0.12);
+  /* small pops of colour. Never for health: that's only emerald and coral */
+  --peach: #ffb59f; --gold: #f5c670; --lilac: #c5b2f6;
   --ease: cubic-bezier(0.3, 0, 0.2, 1);
   /* the shared pieces from app.css, in these colours */
   --surface: var(--bg); --container: var(--surface-1); --low: #1a1514; --high: var(--surface-2); --highest: var(--surface-3);
   --on-surface: var(--text); --variant: var(--text-2); --outline-variant: var(--line);
-  --secondary: var(--emerald); --on-secondary: #fff; --primary: #f1e9e6; --on-primary: #1e1716; --error: var(--coral-text);
+  --secondary: var(--emerald); --on-secondary: #fff; --primary: var(--peach); --on-primary: #48170a; --error: var(--coral-text);
 
   box-sizing: border-box; max-width: 640px; height: auto; margin: 0 auto; padding: 8px 16px 48px;
-  background: var(--bg); color: var(--text); font: 400 17px/24px var(--body); user-select: auto; -webkit-tap-highlight-color: transparent;
+  background: none; color: var(--text); font: 400 17px/24px var(--body); user-select: auto; -webkit-tap-highlight-color: transparent;
 }
 
 /* ---- type ---- */
@@ -48,7 +50,7 @@ body.home {
 .home button.round { width: 48px; min-height: 48px; padding: 0; border-radius: 14px; }
 .home > header button.pill { min-height: 48px; }
 .home button.primary, .home form > button, .home #headlineForm button { background: var(--primary); color: var(--on-primary); }
-.home button.primary:active:not(:disabled), .home form > button:active:not(:disabled), .home #headlineForm button:active:not(:disabled) { background: #d8cdc9; }
+.home button.primary:active:not(:disabled), .home form > button:active:not(:disabled), .home #headlineForm button:active:not(:disabled) { background: #f09f87; }
 .home :is(button, summary, a, input):focus-visible { outline: 2px solid var(--emerald-text); outline-offset: 2px; }
 .home input:not([type=checkbox]) { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 52px; padding: 0 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--low); color: var(--text); font: 400 17px/24px var(--body); }
 .home input::placeholder { color: #8d807c; }
@@ -116,7 +118,10 @@ body.home {
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .home .tiles button { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; margin: 0; }
 .home .tiles b { margin: 14px 0 2px; font: 600 17px/24px var(--display); }
-.badge-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--emerald-tint); color: var(--emerald-text); }
+.badge-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+#toPhotos { --accent: var(--peach); }
+#toPhone { --accent: var(--lilac); }
+#standby { --accent: var(--gold); }
 .badge-icon .icon { width: 24px; height: 24px; stroke-width: 1.75; }
 
 #headlineForm { gap: 8px; margin: 16px 0 20px; }
@@ -195,7 +200,9 @@ body.home {
 .home .foot button { flex: 1; }
 .home .modal ol { justify-self: stretch; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; text-align: left; font-size: 16px; line-height: 23px; }
 .home .modal ol li { position: relative; padding-left: 40px; min-height: 28px; counter-increment: step; }
-.home .modal ol li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); font: 600 14px/28px var(--body); text-align: center; }
+.home .modal ol li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent, var(--peach)) 16%, transparent); color: var(--accent, var(--peach)); font: 600 14px/28px var(--body); text-align: center; }
+.home .modal ol li:nth-child(3n + 2) { --accent: var(--gold); }
+.home .modal ol li:nth-child(3n) { --accent: var(--lilac); }
 .home .qr { flex: none; align-self: center; width: min(216px, 58vw); padding: 0; border-radius: 14px; background: #fff; }
 .home .qr img { display: block; width: 100%; aspect-ratio: 1; }
 #fixBody { display: grid; gap: 16px; justify-items: center; }
