@@ -33,6 +33,8 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Live preview: MJPEG over HTTP(S), 1280x960 for 4:3 (1280x720 for 16:9), up to 15 fps. WebRTC may come later if the lag is bad.
 - Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
   - After the countdown, "Hold still…" shows until the phone reports the picture is taken (focusing can delay it). Only then the shutter beep, flash and shrink-to-stack animation, on the tablet and the viewfinder.
+- After each shot the picture lies over the preview like a print for about 2 s, then moves into the photo stack. It starts as a still and becomes the real saved photo. The buttons work meanwhile and any tap puts it away.
+- Screens change with a short movement (about 0.25 s) that never delays a tap.
 - A photo stack (latest shot and count) opens a gallery of the current session; guests can delete photos or keep taking more. Swiping left/right changes photo; pinching zooms (up to 4x), and one finger then drags.
 - On a wide landscape tablet the controls sit beside the preview, so it uses the full height. Otherwise they sit below it.
 - The gallery's "Done, get our photos" button ends the session and leads to the QR code. It needs at least one photo.

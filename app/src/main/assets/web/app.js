@@ -336,13 +336,13 @@ async function shoot() {
   setPhase('capturing');
   $('hold').hidden = false;
   const before = photos.length; // taken before sending: the status poll can add the photo first
-  let snapshot = null;
   let taken = false;
+  let saved = null;
   const onTaken = () => {
     if (taken) return;
     taken = true;
     $('hold').hidden = true;
-    snapshot = snapPreview();
+    showLook(snapPreview());
     beep(1320, 300);
     const flash = $('flash');
     flash.classList.remove('on');
@@ -361,15 +361,16 @@ async function shoot() {
     if (await request) {
       onTaken(); // in case the answer beat the check
       await refreshSession();
-      if (snapshot && photos.length > before) flyToStack(snapshot);
+      saved = photos.length > before && photos[photos.length - 1].id;
     }
   } finally {
     $('hold').hidden = true;
     setPhase('idle');
+    finishLook(saved);
   }
 }
 
-/** A still of the preview as it is now, for the shrink-to-Review animation. Null if it can't be had. */
+/** A still of the preview as it is now. Null if it can't be had. */
 function snapPreview() {
   const live = $('live');
   if (!live.naturalWidth) return null;
@@ -386,26 +387,81 @@ function snapPreview() {
   }
 }
 
-/** Shrinks the just-taken picture from the preview down onto the Review button. */
-function flyToStack(canvas) {
-  const target = document.querySelector('#latest .thumb:last-child') || $('stack');
-  const from = $('frame').getBoundingClientRect();
-  const to = target.getBoundingClientRect();
-  if (!to.width || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const style = {
-    position: 'fixed', zIndex: 6, pointerEvents: 'none', objectFit: 'cover', margin: 0,
-    left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px',
-    borderRadius: '24px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+// ---- a look at the photo just taken ----
+
+const LOOK_MS = 2000; // from the flash, at least
+const REAL_LOOK_MS = 1100; // of which the real photo, at least
+const REAL_WAIT_MS = 1500; // a slow Wi-Fi doesn't hold the still up for longer
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let look = null;
+
+/**
+ * Lays the picture over the preview like a print. It starts as a still of the preview, so it's there
+ * with the flash, and becomes the real photo once that's saved. Nothing waits for it: the buttons
+ * work meanwhile, and any tap puts it away.
+ */
+function showLook(still) {
+  endLook(false);
+  const box = $('frame').getBoundingClientRect();
+  if (!still || !box.width) return;
+  const card = document.createElement('div');
+  card.id = 'look';
+  Object.assign(card.style, {left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px'});
+  card.append(still);
+  if (!$('overlay').hidden) {
+    const overlay = $('overlay').cloneNode();
+    overlay.removeAttribute('id');
+    card.append(overlay);
+  }
+  document.body.append(card);
+  document.body.classList.add('looking');
+  look = {card, since: Date.now()};
+}
+
+/** Swaps in the saved photo, then puts it away in Review. Without an id it wasn't saved. */
+async function finishLook(id) {
+  const mine = look;
+  if (!mine) return;
+  if (!id) return endLook(false);
+  mine.thumb = [...$('latest').children].find(t => t.dataset.id === id);
+  if (mine.thumb) mine.thumb.style.visibility = 'hidden'; // until the print lands there
+  const photo = new Image();
+  photo.src = photoUrl(id); // Review shows this one too, so it's already loaded there
+  photo.style.transform = live.style.transform; // the same way round as the still
+  const real = photo.decode().then(() => {
+    if (look !== mine) return;
+    mine.card.append(photo);
+    mine.real = Date.now();
+  }).catch(() => {});
+  await Promise.race([real, new Promise(resolve => setTimeout(resolve, REAL_WAIT_MS))]);
+  if (look !== mine) return;
+  const until = Math.max(mine.since + LOOK_MS, (mine.real || 0) + REAL_LOOK_MS);
+  mine.timer = setTimeout(() => endLook(true), until - Date.now());
+}
+
+/** Puts the print away: into Review if it's there, or just gone. */
+function endLook(animate) {
+  const mine = look;
+  if (!mine) return;
+  look = null;
+  clearTimeout(mine.timer);
+  document.body.classList.remove('looking');
+  const {card, thumb} = mine;
+  const done = () => {
+    card.remove();
+    if (thumb) thumb.style.visibility = '';
   };
-  Object.assign(canvas.style, style);
-  document.body.appendChild(canvas);
-  target.style.visibility = 'hidden';
-  const done = () => { canvas.remove(); target.style.visibility = ''; };
-  canvas.animate([
-    {left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', borderRadius: '24px', opacity: 1, offset: 0},
-    {opacity: 1, offset: 0.85},
-    {left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: '8px', opacity: 0.9, offset: 1},
-  ], {duration: 650, delay: 150, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'both'}).onfinish = done;
+  if (!animate || calm.matches) return done();
+  const from = card.getBoundingClientRect(); // it may still be settling
+  const to = thumb?.isConnected && thumb.getBoundingClientRect();
+  const at = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
+  card.style.animation = 'none';
+  card.style.pointerEvents = 'none';
+  (to && to.width
+    ? card.animate([{...at(from), borderRadius: '14px'}, {...at(to), borderRadius: '8px', boxShadow: '0 0 0 0 #fffdf8'}],
+      {duration: 380, easing: 'cubic-bezier(0.4, 0, 0.15, 1)', fill: 'both'})
+    : card.animate([{...at(from), opacity: 1}, {...at(from), opacity: 0}], {duration: 180, fill: 'both'})
+  ).onfinish = done;
 }
 
 // ---- session: which screen, and the photos on it ----
@@ -437,11 +493,35 @@ async function refreshSession() {
   drawSession(data);
 }
 
+/**
+ * Brings the new screen in with a short, light movement. Its buttons work from the first moment.
+ * Between the welcome and camera screens the preview itself glides to its new place.
+ */
+function enterScreen(box) {
+  if (calm.matches || document.hidden) return;
+  const timing = {duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)'};
+  const rise = {opacity: 0, translate: '0 14px'};
+  const panel = {welcome: $('welcome'), booth: $('dock'), ending: $('ending'), shared: $('shared')}[screen];
+  panel?.animate([rise, {}], timing);
+  const frame = $('frame');
+  const now = frame.getBoundingClientRect();
+  if (!now.width) return;
+  if (!box.width) frame.animate([{opacity: 0}, {}], timing);
+  else {
+    const move = 'translate(' + (box.left - now.left) + 'px, ' + (box.top - now.top) + 'px) scale(' + box.width / now.width + ')';
+    frame.animate([{transform: move, transformOrigin: '0 0'}, {transform: 'none', transformOrigin: '0 0'}], timing);
+  }
+}
+
 function setScreen(next) {
   if (next === screen) return;
+  const previous = screen;
+  const box = $('frame').getBoundingClientRect();
   screen = next;
   document.body.dataset.screen = next;
+  if (previous !== 'loading') enterScreen(box);
   if (next !== 'booth') {
+    endLook(false);
     closeViewer();
     // another tablet may have ended the session
     if (phase === 'countdown') {
@@ -956,7 +1036,7 @@ function stopSlides(run) {
 
 // ---- wiring ----
 
-addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true);
+addEventListener('pointerdown', () => { touchedAt = Date.now(); endLook(true); }, true);
 setInterval(checkIdle, 1000);
 $('slides').onclick = () => stopSlides();
 $('play').onclick = () => playSlides(true);
