@@ -337,8 +337,8 @@ body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
 
 #host { display: none; position: fixed; left: 28px; bottom: 28px; z-index: 4; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; color: var(--on-surface); background: rgba(0, 0, 0, 0.45); opacity: 0.55; }
 body[data-screen=welcome] #host { display: flex; }
-#play { display: none; position: fixed; left: 88px; bottom: 28px; z-index: 3; width: 48px; min-height: 48px; padding: 0; border: 0; background: rgba(0, 0, 0, 0.45); opacity: 0.75; }
-body[data-screen=welcome] #play { display: inline-flex; }
+.booth #play { display: none; position: fixed; left: 88px; bottom: 28px; z-index: 3; width: 48px; min-height: 48px; padding: 0; border: 0; background: rgba(0, 0, 0, 0.45); opacity: 0.75; }
+body.booth[data-screen=welcome] #play { display: inline-flex; }
 #host.alert { opacity: 1; }
 #host.alert::after { content: ''; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--primary-container); border: 2px solid var(--surface); }
 
