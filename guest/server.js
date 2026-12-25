@@ -26,10 +26,11 @@ function limitRequests() {
   }
 }
 
-export function createApp(drive, rootId) {
+// The local server and Firebase HTTPS function use the same routes and security checks.
+export function createHandler(drive, rootId) {
   const resolve = pickup(drive, rootId)
   const limit = limitRequests()
-  return createServer(async (req, res) => {
+  return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -62,7 +63,11 @@ export function createApp(drive, rootId) {
       res.writeHead(status, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: status === 410 ? 'Expired' : 'Unavailable' }))
     }
-  })
+  }
+}
+
+export function createApp(drive, rootId) {
+  return createServer(createHandler(drive, rootId))
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

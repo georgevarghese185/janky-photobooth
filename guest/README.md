@@ -50,6 +50,29 @@ npm start
 
 The server listens on 127.0.0.1 port 8080 by default. Set `HOST=0.0.0.0` for a container behind HTTPS. Set `PORT` if required. The check reads folder metadata only. The Docker image includes the production server and public assets. It excludes samples and credentials. Do not expose the Pixel's LAN server to the internet.
 
+## Deploy the Firebase version
+
+Use this option for steps 4 and 5 above. One second-generation HTTPS function serves both the guest page and the pickup API. The originals stay in Drive. Use Node 24, the Firebase CLI and a Firebase project with billing enabled. Check the selected Google account and project before deploying. Set a monthly spend cap for Cloud Run Functions and an all-services budget alert. Caps can lag behind usage and other services can incur charges.
+
+From `guest/`, create `functions/.env.PROJECT_ID` with the actual project ID in the filename. Both values below identify resources. The runtime uses the attached service account directly, so no private key file is needed.
+
+```sh
+PHOTOBOOTH_ROOT_ID=REPLACE_WITH_DRIVE_ROOT_ID
+PHOTOBOOTH_DRIVE_READER=REPLACE_WITH_SERVICE_ACCOUNT_EMAIL
+```
+
+```sh
+npm ci
+npm test
+npm ci --prefix functions
+npm test --prefix functions
+firebase deploy --only functions:guestPickup --project PROJECT_ID
+```
+
+The predeploy script stages the handler and four production assets in the generated `functions/runtime/` directory. The function scales to zero, with a maximum of two instances. In Google Cloud Console, open Cloud Run and copy the **guestpickup** service's HTTPS `run.app` origin for the tablet. The CLI's `cloudfunctions.net/guestPickup` URL contains a path and will fail the app's origin check. Do not append `/p` or the session key. Open `/p` with a test QR and compare downloaded files to the originals. Verify anonymous requests to `/api/set` and `/api/photos/0` get a 404. Rehearse with the largest edited JPEG the camera produces. [Firebase lists a 10 MB limit for each streaming response](https://firebase.google.com/docs/functions/quotas), which applies per file.
+
+To move from a manual sample folder to the Pixel, share its own **Photobooth** folder with the same reader as Viewer, change `PHOTOBOOTH_ROOT_ID` and redeploy. This also works for a different Drive owner. A new root invalidates links to sets under the previous root, so wait for any outstanding guest links to expire before switching. Remove reader access to the old root when finished.
+
 ## What the QR unlocks
 
 The Pixel freezes the kept photo IDs, delivery mode, expiry and a random 192-bit key. The queue intersects that selection with completed Drive uploads in capture order. A failed deletion cannot reintroduce a discarded photo. A partial set shows the actual count. An empty private set never gets a QR.
@@ -75,4 +98,4 @@ Expiry prevents new reads. It cannot recall files already loaded. Deleting the l
 - Interrupt the Pixel's network during upload and restart the app. After reconnection check **Admin → Guest downloads → Recover a guest link**. Match the time and photo count with the group before sharing. If an upload permanently fails, retrieve the kept originals on the Pixel.
 - If the guest service is unavailable, turn off private pickup and save to use the existing anyone-with-link Drive folder QR for future sessions. Previously queued sessions keep their original mode. For a missed private set, the host can recover and share only its kept pictures.
 
-The public demo has passed the two reported phone tests. A live private Drive session, the new iPhone guide on a physical phone, and the full venue rehearsal still need verification.
+The public demo has passed the two reported phone tests. The live Firebase test used a private, manually prepared Drive session with four sample JPEGs. Desktop Chrome showed all four previews, the original files matched the samples byte for byte, and anonymous, incorrect-key and out-of-range requests were rejected. The Pixel-generated session, new iPhone guide on a physical phone and full venue rehearsal still need verification.
