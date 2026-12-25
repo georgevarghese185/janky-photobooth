@@ -48,7 +48,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - One viewfinder at a time (newest wins).
 
 ## Status page (`/status.html`)
-- A ring with one piece per part, green or red. Below it, what's broken comes first, each with a "Fix this" button: Google's sign-in from start to finish, connecting the tablet, retrying uploads (also those given up on), or short steps. It notices by itself when it's fixed. Then what works, and a list of what happened. While it's open it makes a sound and buzzes when something breaks or recovers; the host can turn that off.
+- A circle, green or red, with a tick or the number of things to fix, and around it a ring with one piece per part. Below it, what's broken comes first, each with a "Fix this" button: Google's sign-in from start to finish, connecting the tablet, retrying uploads (also those given up on), or short steps. It notices by itself when it's fixed. Then what works, and a list of what happened. While it's open it makes a sound and buzzes when something breaks or recovers; the host can turn that off.
 - `boothParts()` in `health.js` decides what counts as a problem, for this page, the host page and the dot on the tablet's lock.
 
 ## Keeping it running unattended

@@ -22,25 +22,40 @@ function boothParts(s, here) {
   ];
 }
 
-/** A ring with one piece per part: green if it's fine, red if not, grey if nobody can tell. */
-function statusRing(parts) {
+/**
+ * The booth at a glance: a coloured circle with a tick, or how many things to fix, and around it a
+ * slim ring with one piece per part. Green is fine, red isn't, grey means nobody can tell.
+ */
+function statusDial(parts) {
   const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 100 100');
-  svg.setAttribute('class', 'parts-ring');
-  svg.setAttribute('aria-hidden', 'true');
-  const gap = 9; // degrees, which the round ends mostly fill
-  const each = 360 / parts.length;
+  const make = (name, attributes, parent) => {
+    const el = document.createElementNS(NS, name);
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    if (parent) parent.append(el);
+    return el;
+  };
+  const bad = parts.filter(p => p.ok === false).length;
+  const svg = make('svg', {viewBox: '0 0 200 200', class: 'dial ' + (bad ? 'bad' : 'good'), 'aria-hidden': 'true'});
+  // soft circles that drift behind the ring
+  make('circle', {cx: 100, cy: 100, r: 78, class: 'halo'}, svg);
+  make('circle', {cx: 100, cy: 100, r: 78, class: 'halo late'}, svg);
+
+  const ring = make('g', {class: 'pieces'}, svg);
+  const R = 86, each = 360 / parts.length, gap = 7;
   const at = degrees => {
     const a = (degrees - 90) * Math.PI / 180;
-    return (50 + 44 * Math.cos(a)).toFixed(2) + ' ' + (50 + 44 * Math.sin(a)).toFixed(2);
+    return (100 + R * Math.cos(a)).toFixed(2) + ' ' + (100 + R * Math.sin(a)).toFixed(2);
   };
   parts.forEach((p, i) => {
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', 'M' + at(i * each + gap / 2) + 'A44 44 0 ' + (each - gap > 180 ? 1 : 0) + ' 1 ' + at((i + 1) * each - gap / 2));
-    path.setAttribute('class', p.ok === null ? 'unknown' : p.ok ? 'ok' : 'bad');
-    path.dataset.id = p.id;
-    svg.append(path);
+    make('path', {
+      d: 'M' + at(i * each + gap / 2) + 'A' + R + ' ' + R + ' 0 0 1 ' + at((i + 1) * each - gap / 2),
+      class: p.ok === null ? 'unknown' : p.ok ? 'ok' : 'bad', 'data-id': p.id || '',
+    }, ring);
   });
+
+  const orb = make('g', {class: 'orb'}, svg);
+  make('circle', {cx: 100, cy: 100, r: 62}, orb);
+  if (bad) make('text', {x: 100, y: 100}, orb).textContent = bad;
+  else make('path', {d: 'M78 101l15 15 30-32'}, orb);
   return svg;
 }

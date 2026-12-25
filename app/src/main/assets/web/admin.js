@@ -312,6 +312,14 @@ function check(ok, text) {
   return li;
 }
 
+let dialShown = '';
+/** Only when something changed, or its animation would start over each time. */
+function drawDial(parts) {
+  const key = parts.map(p => p.ok).join();
+  if (key !== dialShown) $('nowRing').replaceChildren(statusDial(parts));
+  dialShown = key;
+}
+
 let loadedHeadline = false;
 async function loadStatus() {
   let s;
@@ -322,7 +330,7 @@ async function loadStatus() {
     s = await r.json();
   } catch (e) {
     $('now').className = 'card bad';
-    $('nowRing').replaceChildren(statusRing([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]));
+    drawDial([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]);
     $('nowTitle').textContent = 'The phone isn’t answering';
     $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
     return;
@@ -330,7 +338,7 @@ async function loadStatus() {
   const parts = boothParts(s, !!app);
   const bad = parts.filter(p => !p.ok);
   $('now').className = 'card ' + (bad.length ? 'bad' : 'good');
-  $('nowRing').replaceChildren(statusRing([{id: 'phone', ok: true}, ...parts]));
+  drawDial([{id: 'phone', ok: true}, ...parts]);
   $('nowMore').textContent = bad.length ? 'Fix it ›' : 'See status ›';
   $('nowTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
   $('checks').replaceChildren(...(bad.length ? bad.map(p => check(false, p.name + ': ' + p.text))

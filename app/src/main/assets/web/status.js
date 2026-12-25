@@ -77,10 +77,8 @@ function draw(next) {
   const look = JSON.stringify(parts);
   if (look !== drawn) { // or a button could be redrawn under the finger
     drawn = look;
-    $('ring').replaceChildren(statusRing(parts));
-    $('dial').className = bad.length ? 'bad' : 'good';
-    $('dialTitle').textContent = bad.length ? bad.length : '✓';
-    $('dialSub').textContent = !bad.length ? 'All good' : bad.length === 1 ? 'thing to fix' : 'things to fix';
+    $('dial').replaceChildren(statusDial(parts));
+    $('dialTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
     document.title = (bad.length ? '⚠ ' : '✓ ') + 'Booth status';
     $('broken').replaceChildren(...bad.map(brokenCard));
     const fine = parts.filter(p => p.ok);
@@ -259,7 +257,7 @@ function checkFix() {
   setTimeout(() => { if (!fixing) closeFix(); }, 1800);
 }
 
-$('ring').onclick = e => {
+$('dial').onclick = e => {
   const id = e.target.dataset && e.target.dataset.id;
   if (id && parts.some(p => p.id === id && p.ok === false)) openFix(id);
 };

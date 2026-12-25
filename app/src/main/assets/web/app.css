@@ -416,24 +416,32 @@ body:has(#big:not([hidden])) { overflow: hidden; }
 .home .bar > #back { margin-right: 0; }
 .bar > #back + h1 { margin-right: auto; }
 
-.parts-ring { display: block; width: 100%; height: 100%; overflow: visible; }
-.parts-ring path { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke 300ms; }
-.parts-ring .ok { stroke: #3ddc84; }
-.parts-ring .bad { stroke: #ff5449; cursor: pointer; animation: throb 1.4s ease-in-out infinite; }
-.parts-ring .unknown { stroke: var(--highest); }
-@keyframes throb { 50% { stroke: #ff8a80; stroke-width: 9; } }
-#dial { position: relative; width: min(270px, 70vw); aspect-ratio: 1; margin: 14px auto 26px; }
-#dialText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
-#dialTitle { font: 700 84px/84px var(--display); color: #3ddc84; }
-#dial.bad #dialTitle { color: #ff5449; }
-#dialSub { font: 600 19px/24px var(--display) !important; color: var(--on-surface) !important; }
-.home .broken { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; border: 2px solid #ff5449; }
+.dial { --tone: #35c983; display: block; width: 100%; height: 100%; overflow: visible; }
+.dial.bad { --tone: #f2554a; }
+.dial g, .dial .halo { transform-origin: 100px 100px; }
+.pieces path { fill: none; stroke-width: 4; stroke-linecap: round; transition: stroke 400ms; }
+.pieces .ok { stroke: #35c983; }
+.pieces .bad { stroke: #f2554a; stroke-width: 6; cursor: pointer; filter: drop-shadow(0 0 5px rgba(242, 85, 74, 0.65)); }
+.pieces .unknown { stroke: var(--highest); }
+.halo { fill: var(--tone); opacity: 0.09; animation: drift 5s ease-in-out infinite; }
+.halo.late { animation-delay: -2.5s; }
+.pieces { animation: sway 9s ease-in-out infinite; }
+.orb { animation: hover 5s ease-in-out infinite; filter: drop-shadow(0 7px 12px rgba(0, 0, 0, 0.4)); }
+.orb circle { fill: var(--tone); transition: fill 400ms; }
+.orb path { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.orb text { fill: #fff; font: 700 66px/1 var(--display); text-anchor: middle; dominant-baseline: central; }
+@keyframes hover { 0%, 100% { transform: translateY(1.5px); } 50% { transform: translateY(-2.5px); } }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg) translateY(-1.5px); } 50% { transform: rotate(3deg) translateY(1.5px); } }
+@keyframes drift { 0%, 100% { transform: translate(-3px, 2px) scale(1); } 50% { transform: translate(3px, -3px) scale(1.07); } }
+#dial { width: min(230px, 60vw); aspect-ratio: 1; margin: 22px auto 0; }
+#dialTitle { margin: 22px 0 24px; text-align: center; font-size: 24px; line-height: 30px; }
+.home .broken { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; border: 1px solid #f2554a; }
 .broken b { font: 600 19px/25px var(--display); }
 .broken span { grid-row: 2; font-size: 15px; line-height: 21px; color: var(--variant); }
 .broken button { grid-column: 2; grid-row: 1 / 3; }
 #fine { list-style: none; margin: 8px 0 0; padding: 0; }
 #fine li { position: relative; display: flex; justify-content: space-between; gap: 14px; padding: 11px 0 11px 24px; border-top: 1px solid var(--outline-variant); font-size: 16px; line-height: 22px; }
-#fine li::before { content: ''; position: absolute; left: 2px; top: 17px; width: 11px; height: 11px; border-radius: 50%; background: #3ddc84; }
+#fine li::before { content: ''; position: absolute; left: 2px; top: 17px; width: 11px; height: 11px; border-radius: 50%; background: #35c983; }
 #fine b { font-weight: 600; }
 #fine span { color: var(--variant); text-align: right; }
 #fix { z-index: 5; }
@@ -449,14 +457,16 @@ body:has(#big:not([hidden])) { overflow: hidden; }
 #fixBody details p { margin: 10px 0; }
 #fixBody .qr { width: 200px; margin: 0 auto; background: #fff; }
 #fixBody .qr img { display: block; width: 100%; aspect-ratio: 1; }
-.fixed { width: 96px; height: 96px; border-radius: 50%; background: #3ddc84; color: #06351c; font: 700 54px/96px var(--display); text-align: center; animation: pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.fixed { width: 96px; height: 96px; border-radius: 50%; background: #35c983; color: #06351c; font: 700 54px/96px var(--display); text-align: center; animation: pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1); }
 #fixBody .big { font: 600 24px/30px var(--display); color: var(--on-surface); }
 @keyframes pop { from { scale: 0.4; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .parts-ring .bad, .fixed { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dial *, .fixed { animation: none; } }
 /* the same ring, small, on the host page */
 .home button#now { display: grid; grid-template-columns: 74px 1fr; column-gap: 18px; align-items: center; }
 #nowRing { grid-row: 1 / 4; width: 74px; height: 74px; }
-#nowRing path { pointer-events: none; }
+#nowRing .halo { display: none; }
+#nowRing .pieces path { stroke-width: 9; pointer-events: none; filter: none; }
+#nowRing .orb { filter: none; }
 #events { list-style: none; margin: 10px 0 0; padding: 0; font-size: 15px; line-height: 22px; color: var(--variant); }
 #events li { padding: 8px 0; border-top: 1px solid var(--outline-variant); }
 #events .bad { color: var(--on-surface); }
