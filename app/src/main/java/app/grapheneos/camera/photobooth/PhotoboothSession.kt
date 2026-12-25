@@ -316,6 +316,7 @@ object PhotoboothSession {
             id = "$base-${n + 1}"
         }
         photos.clear()
+        PhotoFilters.current = PhotoFilters.NONE // the next group starts plain
         frame = null
         state = ACTIVE
         shareUrl = null

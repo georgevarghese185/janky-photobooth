@@ -95,6 +95,31 @@ async function poll() {
 // ---- filters ----
 
 let filterList = '';
+
+/** A little drawn face for each filter, so the picker works without reading. */
+function filterFace(id) {
+  const looks = {
+    none: {}, hat: {}, disguise: {nose: 4.5}, bighead: {head: 1.32}, bigmouth: {mouth: 2.1, y: -3},
+    bugeyes: {eyes: 2.3}, tinyface: {face: 0.5}, dreamy: {bg: '#f3a6c8'}, film: {bg: '#b98a5a'}, bw: {bg: '#8c8c8c'},
+  };
+  const l = {bg: '#4ddcc6', head: 1, face: 1, eyes: 1, mouth: 1, nose: 0, y: 0, ...looks[id]};
+  const skin = id === 'bw' ? '#dcdcdc' : id === 'film' ? '#eac08c' : '#ffcf9f';
+  const hair = id === 'bw' ? '#4a4a4a' : '#6b3f2a';
+  const at = (x, y, k, inner) => `<g transform="translate(${x} ${y}) scale(${k})">${inner}</g>`;
+  const eye = '<circle r="3.600" fill="#fff"/><circle r="1.900" fill="#2b1a14"/>';
+  const face = at(-7, -2 + l.y, l.eyes, eye) + at(7, -2 + l.y, l.eyes, eye) +
+    (l.nose ? `<circle cy="4" r="${l.nose}" fill="#f0a070"/>` : '') +
+    at(0, 9 + l.y / 2, l.mouth, '<path d="M-6 -1h12a6 6 0 0 1-12 0Z" fill="#8c1f2f"/><path d="M-5 -1h10v1.600h-10Z" fill="#fff"/>');
+  const extra = {
+    hat: '<path d="M0 -36L11 -14Q0 -9 -11 -14Z" fill="#f16345"/><path d="M-6.500 -23L7.500 -21L9 -17.500L-8.500 -19Z" fill="#ffd166"/><circle cy="-36" r="4" fill="#fff"/>',
+    disguise: '<g fill="none" stroke="#1c1513" stroke-width="2.400"><circle cx="-7" cy="-2" r="6"/><circle cx="7" cy="-2" r="6"/><path d="M-1 -2h2M-13 -2h-4M13 -2h4"/></g>' +
+      '<path d="M0 9C-4 5 -10 7 -13 12C-8 14 -3 13 0 10.500C3 13 8 14 13 12C10 7 4 5 0 9Z" fill="#1c1513"/>',
+    dreamy: '<g fill="#fff"><path d="M-22 -18l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500Z"/><path d="M22 10l1.200 3 3 1.200-3 1.200-1.200 3-1.200-3-3-1.200 3-1.200Z"/></g>',
+  }[id] || '';
+  return '<svg viewBox="-32 -32 64 64" aria-hidden="true"><rect x="-32" y="-32" width="64" height="64" fill="' + l.bg + '"/>' +
+    '<path d="M-24 34Q-22 21 0 21Q22 21 24 34Z" fill="#fff" opacity=".85"/>' +
+    at(0, id === 'hat' ? 6 : 0, l.head, `<circle r="19" cy="-2" fill="${hair}"/><ellipse rx="16" ry="18" cy="2" fill="${skin}"/>` + at(0, 2, l.face, face) + extra) + '</svg>';
+}
 let filterId = null;
 
 /** The phone owns the choice, so every screen shows what it reports. */
@@ -115,7 +140,8 @@ function showFilters(list, current) {
     filterList = key;
     box.replaceChildren(...list.map(f => {
       const b = document.createElement('button');
-      b.textContent = f.name;
+      b.innerHTML = filterFace(f.id) + '<span></span>';
+      b.lastChild.textContent = f.name;
       b.dataset.id = f.id;
       b.setAttribute('role', 'radio');
       b.onclick = () => setFilter(f.id);
