@@ -35,7 +35,7 @@ function setSplit(on) {
 
 /** Fills the space around the preview with a soft glow of its colours. */
 function drawAmbient() {
-  if (split || screen !== 'booth' || document.hidden || !live.naturalWidth) return;
+  if (split || (screen !== 'booth' && screen !== 'welcome') || document.hidden || !live.naturalWidth) return;
   const canvas = $('ambient');
   canvas.getContext('2d').drawImage(live, 0, 0, canvas.width, canvas.height);
 }
@@ -742,6 +742,7 @@ function drawShared(data) {
   $('sharedCount').textContent = !all ? done + ' of ' + total + ' photos uploaded'
     : total === 1 ? 'Your photo is uploaded' : 'All ' + total + ' photos uploaded';
   $('sharedCount').classList.toggle('partial', !all);
+  syncThumbs($('prints'), photos.slice(-4), 'span');
   const pickup = data.share?.mode === 'pickup';
   $('shareInstruction').textContent = pickup
     ? 'Scan with your camera and tap Save.'
