@@ -145,7 +145,7 @@ object PhotoboothPreview {
             return null
         }
 
-        val size = if (aspectRatio == AspectRatio.RATIO_16_9) Size(1280, 720) else Size(960, 720)
+        val size = if (aspectRatio == AspectRatio.RATIO_16_9) Size(1280, 720) else Size(1280, 960)
         val useCase = ImageAnalysis.Builder()
             .setResolutionSelector(
                 ResolutionSelector.Builder()
