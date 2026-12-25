@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const toLogin = () => location.replace('/login?next=/admin');
+const toLogin = () => { if (!leaving) location.replace('/login?next=/admin'); };
 
 /** Returns the response, or null after showing why there is none. */
 async function call(method, url, data) {
@@ -39,24 +39,24 @@ async function refresh() {
   $('fingerprint').textContent = data.certFingerprint;
   const rows = data.tokens.map(t => {
     const row = document.createElement('tr');
-    cell(row, t.role === 'admin' ? 'admin' : 'tablet');
     // "Mozilla/5.0 (Linux; Android 10; K) …" → "Linux; Android 10; K"
     const platform = t.label.match(/\(([^)]*)\)/);
     cell(row, (platform ? platform[1] : t.label || 'unknown') + (t.current ? ' (you)' : ''));
     row.lastChild.title = t.label;
-    cell(row, new Date(t.createdAt).toLocaleString());
-    cell(row, new Date(t.lastSeen).toLocaleString());
+    cell(row, t.role === 'admin' ? 'host' : 'tablet');
+    cell(row, new Date(t.lastSeen).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}));
     if (t.current) {
       cell(row, '');
     } else {
       const button = document.createElement('button');
-      button.textContent = 'Revoke';
+      button.textContent = 'Sign out';
       button.onclick = () => revoke('/api/admin/tokens/' + t.id);
       cell(row, button);
     }
     return row;
   });
   $('devices').replaceChildren(...rows);
+  $('devicesSummary').textContent = rows.length;
 }
 
 async function revoke(url) {
@@ -100,6 +100,8 @@ function showDrive(d) {
   $('driveForm').hidden = d.state !== 'disconnected';
   $('drivePending').hidden = d.state !== 'pending';
   $('driveConnected').hidden = d.state !== 'connected';
+  $('driveSummary').textContent = d.state === 'connected' ? 'Connected' : d.state === 'pending' ? 'Waiting for your code' : 'Not connected';
+  if (d.state !== 'connected') $('driveCard').open = true;
   if (!d.hasSecret) $('driveClient').open = true;
   // don't overwrite what's being typed
   if (!$('clientId').value) $('clientId').value = d.clientId;
@@ -167,6 +169,7 @@ function showFrame(frame) {
   $('framePreview').hidden = !frame;
   if (frame) $('framePreview').src = '/api/overlay/' + frame.name;
   $('removeFrame').hidden = !frame;
+  $('frameSummary').textContent = frame ? 'On' : 'None';
 }
 
 async function loadFrame() {
@@ -217,6 +220,7 @@ async function loadPickup() {
   $('pickupOrigin').value = settings.origin;
   $('pickupOn').checked = !!settings.origin;
   $('pickupDays').value = settings.days;
+  $('linksSummary').textContent = settings.origin ? 'Work for ' + settings.days + ' days' : 'Google Drive folder';
   togglePickup();
   $('pickupForm').hidden = false;
 }
@@ -232,26 +236,8 @@ $('pickupForm').onsubmit = async e => {
     days: Number($('pickupDays').value) || 7,
   });
   $('savePickup').disabled = false;
-  $('pickupResult').textContent = r ? 'Delivery settings saved.' : $('message').textContent;
-};
-
-$('recentPickups').onclick = async () => {
-  const list = $('pickupLinks');
-  list.replaceChildren();
-  const r = await call('GET', '/api/admin/pickup/recent');
-  if (!r) return;
-  const {links} = await r.json();
-  if (!links.length) list.textContent = 'No active guest links.';
-  for (const entry of links) {
-    const item = document.createElement('li');
-    const link = document.createElement('a');
-    link.textContent = entry.session + ' · ' + entry.count + (entry.count === 1 ? ' photo' : ' photos');
-    link.href = entry.url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    item.append(link, ' · Expires ' + new Date(entry.expiresAt).toLocaleString());
-    list.append(item);
-  }
+  if (r) await loadPickup();
+  $('pickupResult').textContent = r ? 'Saved. It applies from the next QR code.' : $('message').textContent;
 };
 
 async function loadFilters() {
@@ -279,13 +265,80 @@ $('mirrorOn').onchange = async () => {
 };
 
 $('logout').onclick = async () => {
+  if (app) return lock();
   if (await call('POST', '/api/logout')) toLogin();
 };
+$('toPhotos').onclick = () => go('/photos');
+$('toStatus').onclick = e => { e.preventDefault(); go('/status.html'); };
+$('toPhone').onclick = () => {
+  $('hostQr').src = '/api/admin/host-qr';
+  $('phoneHelp').hidden = false;
+};
+$('phoneClose').onclick = () => { $('phoneHelp').hidden = true; };
 
+// ---- how the booth is doing, and what guests see ----
+
+function check(ok, text) {
+  const li = document.createElement('li');
+  li.className = ok ? 'ok' : 'bad';
+  li.textContent = text;
+  return li;
+}
+
+let loadedHeadline = false;
+async function loadStatus() {
+  let s;
+  try {
+    const r = await fetch('/api/status', {cache: 'no-store'});
+    if (r.status === 401) return toLogin();
+    if (!r.ok) throw new Error(r.status);
+    s = await r.json();
+  } catch (e) {
+    $('now').className = 'card bad';
+    $('nowTitle').textContent = 'The phone isn’t answering';
+    $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
+    return;
+  }
+  const upload = s.upload || {};
+  const waiting = upload.pending ? upload.pending + ' still uploading' : 'All photos uploaded';
+  const uploadsOk = upload.state !== 'retrying' && !upload.failed;
+  const hot = s.batteryTempC >= 43;
+  const low = s.batteryPercent >= 0 && s.batteryPercent <= 25 && !s.charging;
+  const tablet = s.tabletConnected || !!app; // or this is the tablet
+  const problems = boothProblems(s).length + (s.cameraInForeground ? 0 : 1) + (tablet ? 0 : 1);
+  $('now').className = 'card ' + (problems ? 'bad' : 'good');
+  $('nowTitle').textContent = problems ? 'Needs a look' : 'Everything’s working';
+  $('checks').replaceChildren(
+    check(s.cameraInForeground, s.cameraInForeground ? 'Camera is on' : 'Open the booth app on the camera phone'),
+    check(tablet, tablet ? 'Tablet is connected' : 'No tablet connected right now'),
+    check(s.driveConnected, s.driveConnected ? 'Google Drive is connected' : 'Google Drive isn’t connected'),
+    check(uploadsOk, upload.failed ? upload.failed + ' photos couldn’t upload. They’re safe on the phone' : uploadsOk ? waiting : 'Uploads are having trouble, still trying'),
+    check(!low && !hot, 'Camera phone: ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ', not charging') +
+      (s.batteryTempC === null ? '' : ', ' + Math.round(s.batteryTempC) + ' °C' + (hot ? ' (hot)' : ''))),
+  );
+  $('build').textContent = s.build;
+  $('slideshowOn').checked = s.slideshow;
+  if (!loadedHeadline) $('headline').value = s.headline;
+  loadedHeadline = true;
+}
+
+$('headlineForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await call('POST', '/api/admin/headline', {text: $('headline').value});
+  $('headlineResult').textContent = r ? 'Saved. The tablet shows it in a moment.' : $('message').textContent;
+};
+$('headline').oninput = () => { $('headlineResult').textContent = ''; };
+$('slideshowOn').onchange = async () => {
+  const on = $('slideshowOn').checked;
+  if (!await call('POST', '/api/admin/slideshow/' + (on ? 'on' : 'off'))) $('slideshowOn').checked = !on;
+};
+
+loadStatus();
 refresh();
 drive();
 loadFrame();
 loadPickup();
 loadFilters();
 loadMirror();
+setInterval(loadStatus, 5000);
 setInterval(refresh, 10000);

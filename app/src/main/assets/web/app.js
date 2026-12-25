@@ -47,6 +47,12 @@ function showBanner(text) {
   $('banner').hidden = !text;
 }
 
+let build = null;
+
+function showHeadline(text) {
+  for (const h of document.querySelectorAll('#welcome h1, #slides h1')) if (h.textContent !== text) h.textContent = text;
+}
+
 async function poll() {
   try {
     const r = await fetch('/api/status', {cache: 'no-store'});
@@ -72,6 +78,10 @@ async function poll() {
     if (split && viewedId) shareGallery(viewedId); // keeps it up there while this stays open
     showFilters(s.filters, s.filter);
     showMirrored(st.mirrored);
+    if (s.headline) showHeadline(s.headline);
+    // the phone's app was updated: get its new pages
+    if (build && s.build !== build && phase === 'idle') return location.reload();
+    build = s.build;
     showFrame(s.frame, st.width, st.height);
     showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone'
       : st.unavailableReason || (screen === 'welcome' && s.driveConnected === false

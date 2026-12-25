@@ -1,6 +1,5 @@
-// The host's gallery. In the Booth Controller app, window.BoothApp shares through Android.
+// The host's gallery. In the tablet app, window.BoothApp (see hostlock.js) shares through Android.
 const $ = id => document.getElementById(id);
-const app = window.BoothApp;
 const photoUrl = id => '/api/admin/photos/' + id;
 const plural = n => n + (n === 1 ? ' photo' : ' photos');
 const picked = new Set();
@@ -9,7 +8,6 @@ let shown = '';
 let bigGroup = null;
 let linkUrl = '';
 let busy = false;
-let leaving = false;
 let slideshow = true;
 
 let toastTimer;
@@ -183,36 +181,53 @@ const base64 = blob => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
-/** To Android's share menu in the app. In a browser it downloads them. */
+/** To the share menu: Android's in the app, the browser's own on a phone. Elsewhere it downloads them. */
 async function share(ids, from) {
   if (busy || !ids.length) return;
   busy = true;
   const label = from.textContent;
+  const reset = () => { from.textContent = label; from.disabled = false; busy = false; };
   from.disabled = true;
   try {
     if (app) app.begin();
-    let n = 0;
+    const files = [];
     for (const id of ids) {
-      from.textContent = 'Getting ' + ++n + ' of ' + ids.length + '…';
-      const blob = await (await get(photoUrl(id))).blob();
-      const name = 'photobooth-' + id + '.jpg';
-      if (app) {
-        if (!app.add(name, await base64(blob))) throw new Error('storage');
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      }
+      from.textContent = 'Getting ' + (files.length + 1) + ' of ' + ids.length + '…';
+      const file = new File([await (await get(photoUrl(id))).blob()], 'photobooth-' + id + '.jpg', {type: 'image/jpeg'});
+      files.push(file);
+      if (app && !app.add(file.name, await base64(file))) throw new Error('storage');
     }
     if (app) app.send();
+    else if (navigator.canShare && navigator.canShare({files}) && navigator.maxTouchPoints) return offer(files, from, reset);
+    else files.forEach(download);
   } catch (e) {
     toast('Couldn’t get the photos, try again');
   }
-  from.textContent = label;
+  reset();
+}
+
+/** Browsers only open their share menu right after a tap, and getting the photos took a while. */
+function offer(files, from, reset) {
+  const onclick = from.onclick;
+  from.textContent = 'Ready, tap to send';
   from.disabled = false;
-  busy = false;
+  from.onclick = async () => {
+    from.onclick = onclick;
+    try {
+      await navigator.share({files});
+    } catch (e) {
+      if (e.name !== 'AbortError') files.forEach(download);
+    }
+    reset();
+  };
+}
+
+function download(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 $('share').onclick = () => share(groups.flatMap(g => g.photos.map(p => p.id)).filter(id => picked.has(id)), $('share'));
@@ -234,40 +249,14 @@ $('hide').onclick = async () => {
   picked.clear();
   refresh();
 };
-$('clear').onclick = () => { picked.clear(); drawPicked(); };
-$('done').onclick = () => app ? lock() : location.replace('/admin');
+$('clear').onclick = () => { if (!busy) { picked.clear(); drawPicked(); } };
+$('done').onclick = () => app ? lock() : go('/admin');
+$('settings').onclick = () => go('/admin');
+$('settings').hidden = !app; // elsewhere, Done leads there
 $('play').onclick = () => {
   if (!slideshow) return toast('Turn the slideshow on first');
-  if (app) lock('/#play');
-  else location.href = '/#play';
+  lock('/#play');
 };
+$('play').hidden = !app;
 
-/** Signs the host out before the guests get the tablet back. */
-async function lock(to = '/') {
-  leaving = true;
-  if (app.park) {
-    app.park(); // keeps the login behind the tablet's fingerprint lock
-    return location.replace(to);
-  }
-  try {
-    await fetch('/api/logout', {method: 'POST'});
-  } catch (e) { /* pagehide tries once more */ }
-  location.replace(to);
-}
-
-// On the booth's tablet, leaving this page locks it again, also when it's forgotten open
-if (app) {
-  addEventListener('pagehide', () => {
-    leaving = true;
-    if (app.park) app.park();
-    else fetch('/api/logout', {method: 'POST', keepalive: true});
-  });
-  let idle;
-  const wait = () => {
-    clearTimeout(idle);
-    idle = setTimeout(() => lock(), 3 * 60 * 1000);
-  };
-  addEventListener('pointerdown', wait);
-  wait();
-}
 refresh();

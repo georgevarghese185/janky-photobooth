@@ -52,6 +52,12 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The host can turn it off, or hide single photos from it, in All photos.
 - A QR screen left alone for 2 minutes starts the next session by itself.
 
+## Host page (`/admin`)
+- One page for the host, made for a phone screen: how the booth is doing, All photos, the welcome message, switches for the slideshow, filters and mirroring, and setup (Drive, guest links, frame, devices, password).
+- Opens on the tablet (lock, then Settings) and on any other phone on the Wi-Fi: "Host controls" on the camera phone's setup screen, or "Use my own phone" on the page, shows its QR code.
+- In the tablet app it locks like All photos does. On the host's own phone it stays signed in for 12 hours.
+- The tablet reloads its page by itself after the phone's app was updated.
+
 ## All photos (host only)
 - `/photos`, admin login: every group since this was added, newest first, with its time, photos and guest QR code. For when a guest's QR code didn't work out. Opens from the small lock on the tablet's welcome screen or from the admin page.
 - Select photos and tap Share: Android's share menu in the tablet app, downloads in a browser.

@@ -56,6 +56,9 @@ object PhotoboothSetup {
         tabletSeenAt = SystemClock.elapsedRealtime()
     }
 
+    val tabletConnected: Boolean
+        get() = tabletSeenAt.let { it != 0L && SystemClock.elapsedRealtime() - it < TABLET_GONE_MS }
+
     /** Once per app start, in builds made for a booth. */
     fun shouldOpenItself(activity: Activity): Boolean {
         if (openedItself || BuildConfig.DEFAULT_DRIVE_CLIENT_ID.isEmpty()) return false
@@ -81,11 +84,16 @@ object PhotoboothSetup {
         val wifi = Row(activity, rows, R.string.photobooth_setup_wifi)
         val drive = Row(activity, rows, R.string.photobooth_setup_drive)
         val tablet = Row(activity, rows, R.string.photobooth_setup_tablet)
+        rows.addView(TextView(activity).apply {
+            text = activity.getString(R.string.photobooth_setup_version, BuildConfig.BOOTH_VERSION)
+            textSize = 12f
+        })
 
         val shown = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.photobooth_setup_title)
             .setView(ScrollView(activity).apply { addView(rows) })
             .setPositiveButton(R.string.photobooth_setup_close, null)
+            .setNeutralButton(R.string.photobooth_setup_host) { _, _ -> PhotoboothQrDialog.show(activity, host = true) }
             .show()
         dialog = shown
 
@@ -162,8 +170,7 @@ object PhotoboothSetup {
     }
 
     private fun showTablet(activity: Activity, row: Row): Boolean {
-        val seen = tabletSeenAt
-        val ok = seen != 0L && SystemClock.elapsedRealtime() - seen < TABLET_GONE_MS
+        val ok = tabletConnected
         val text = when {
             ok -> R.string.photobooth_setup_tablet_ok
             Auth.hasPassword() -> R.string.photobooth_setup_tablet_missing

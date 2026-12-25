@@ -146,6 +146,12 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         get("/api/admin/photos/([0-9_]{1,40})/thumb", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::thumbImage) },
         page("/admin", Role.ADMIN, "admin.html"),
         script("/admin\\.js", Role.ADMIN, "admin.js"),
+        script("/hostlock\\.js", Role.ADMIN, "hostlock.js"),
+        post("/api/admin/headline", Role.ADMIN) {
+            Headline.set(it.body?.optString("text").orEmpty())
+            noContent()
+        },
+        get("/api/admin/host-qr", Role.ADMIN) { hostQr() },
         page("/status\\.html", Role.ADMIN, "status.html"),
         get("/api/admin/tokens", Role.ADMIN) { listTokens(it.auth!!) },
         delete("/api/admin/tokens", Role.ADMIN) { Auth.revokeAll(Role.GUEST); noContent() },
@@ -564,6 +570,13 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return json(JSONObject().put("groups", groups).put("slideshow", Slideshow.enabled))
     }
 
+    /** Opens the host's page on another phone. */
+    private fun hostQr(): Response {
+        val url = NetworkInfo.serverUrl(listeningPort) ?: return notFound()
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url + "admin"))
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
     private fun groupQr(sessionId: String): Response {
         val url = UploadQueue.guestLink(sessionId)?.first ?: return notFound()
         return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
@@ -680,7 +693,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     }
 
     private fun status(role: Role): Response {
-        PhotoboothSetup.tabletSeen()
+        if (role == Role.GUEST) PhotoboothSetup.tabletSeen() // the host's pages ask too
         val bm = context.getSystemService(BatteryManager::class.java)
         val json = JSONObject().apply {
             put("app", "Photobooth")
@@ -707,6 +720,10 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("session", PhotoboothSession.summaryJson())
             put("upload", UploadQueue.statusJson())
             put("driveConnected", Drive.isConnected())
+            put("tabletConnected", PhotoboothSetup.tabletConnected)
+            put("headline", Headline.text)
+            put("slideshow", Slideshow.enabled)
+            put("build", BuildConfig.BOOTH_VERSION)
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)
             put("frame", frameJson())

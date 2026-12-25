@@ -59,6 +59,7 @@ class PhotoboothService : Service() {
         // before the server starts, and before any capture can happen
         SessionHistory.init(applicationContext)
         Slideshow.init(applicationContext)
+        Headline.init(applicationContext)
         PhotoboothSession.init(applicationContext)
         Auth.init(applicationContext)
         Drive.init(applicationContext)

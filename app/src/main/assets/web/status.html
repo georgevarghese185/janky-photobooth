@@ -16,9 +16,12 @@
 </head>
 <body>
 <h1>Photobooth: status</h1>
+<p><a href="/admin" id="back" style="color:#4ddcc6;font-size:24px">← Back</a></p>
 <div id="banner">Phone unreachable, retrying…</div>
 <table id="t"></table>
+<script src="/hostlock.js"></script>
 <script>
+  document.getElementById('back').onclick = e => { e.preventDefault(); go('/admin'); };
   const rows = [
     ['Version', s => s.version],
     ['Address', s => s.ip + ':' + s.port],

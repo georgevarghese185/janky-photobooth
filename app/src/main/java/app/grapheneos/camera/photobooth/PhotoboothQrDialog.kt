@@ -22,7 +22,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 
 object PhotoboothQrDialog {
 
-    fun show(activity: Activity) {
+    /** The tablet's address, or with [host] the host's page for another phone. */
+    fun show(activity: Activity, host: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 37 &&
             activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -34,14 +35,14 @@ object PhotoboothQrDialog {
             message(activity, R.string.photobooth_server_not_running)
             return
         }
-        val url = NetworkInfo.serverUrl(port)
+        val url = NetworkInfo.serverUrl(port)?.let { if (host) it + "admin" else it }
         if (url == null) {
             message(activity, R.string.photobooth_no_network)
             return
         }
         Auth.init(activity.applicationContext)
         if (!Auth.hasPassword()) {
-            setPassword(activity)
+            setPassword(activity, host)
             return
         }
         val dm = activity.resources.displayMetrics
@@ -78,14 +79,14 @@ object PhotoboothQrDialog {
         }
 
         MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.photobooth_qr_title)
+            .setTitle(if (host) R.string.photobooth_qr_host_title else R.string.photobooth_qr_title)
             .setView(layout)
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.photobooth_reset_password) { _, _ -> confirmReset(activity) }
             .show()
     }
 
-    private fun setPassword(activity: Activity) {
+    private fun setPassword(activity: Activity, host: Boolean = false) {
         val pad = (20 * activity.resources.displayMetrics.density).toInt()
         fun field(hintId: Int) = EditText(activity).apply {
             setHint(hintId)
@@ -118,7 +119,7 @@ object PhotoboothQrDialog {
                 else -> {
                     Auth.setPassword(pw)
                     dialog.dismiss()
-                    show(activity)
+                    show(activity, host)
                 }
             }
         }
