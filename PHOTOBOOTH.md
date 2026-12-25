@@ -48,7 +48,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - One viewfinder at a time (newest wins).
 
 ## Slideshow
-- After 20 s untouched on the welcome screen, photos of finished groups play as prints landing on a pile, next to the headline. A tap brings the welcome screen back. The camera stream stops meanwhile, so the phone cools down.
+- After 20 s untouched on the welcome screen, photos of finished groups play as prints landing on a pile, next to the headline. The play button beside the lock, or in All photos, starts it at once. A tap brings the welcome screen back. The camera stream stops meanwhile, so the phone cools down.
 - The host can turn it off, or hide single photos from it, in All photos.
 - A QR screen left alone for 2 minutes starts the next session by itself.
 

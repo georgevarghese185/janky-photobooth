@@ -236,18 +236,23 @@ $('hide').onclick = async () => {
 };
 $('clear').onclick = () => { picked.clear(); drawPicked(); };
 $('done').onclick = () => app ? lock() : location.replace('/admin');
+$('play').onclick = () => {
+  if (!slideshow) return toast('Turn the slideshow on first');
+  if (app) lock('/#play');
+  else location.href = '/#play';
+};
 
 /** Signs the host out before the guests get the tablet back. */
-async function lock() {
+async function lock(to = '/') {
   leaving = true;
   if (app.park) {
     app.park(); // keeps the login behind the tablet's fingerprint lock
-    return location.replace('/');
+    return location.replace(to);
   }
   try {
     await fetch('/api/logout', {method: 'POST'});
   } catch (e) { /* pagehide tries once more */ }
-  location.replace('/');
+  location.replace(to);
 }
 
 // On the booth's tablet, leaving this page locks it again, also when it's forgotten open
@@ -260,7 +265,7 @@ if (app) {
   let idle;
   const wait = () => {
     clearTimeout(idle);
-    idle = setTimeout(lock, 3 * 60 * 1000);
+    idle = setTimeout(() => lock(), 3 * 60 * 1000);
   };
   addEventListener('pointerdown', wait);
   wait();

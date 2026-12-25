@@ -832,10 +832,17 @@ let touchedAt = Date.now();
 let slideTimer;
 let slideRun = 0; // bumped to stop the one that's playing
 let slidesTriedAt = 0;
+let playNow = location.hash === '#play'; // from the gallery's button
+if (playNow) history.replaceState(null, '', '/');
 
 function checkIdle() {
   const idle = Date.now() - touchedAt;
   if (document.hidden || !$('dialog').hidden) return;
+  if (playNow && screen !== 'loading' && split !== null) {
+    playNow = false;
+    if (screen === 'welcome' && !split) return void playSlides(true);
+    toast('Finish this session first, then play the slideshow');
+  }
   if (screen === 'shared' && idle > QR_GONE_MS) {
     touchedAt = Date.now();
     again();
@@ -849,7 +856,8 @@ function checkIdle() {
 
 const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 
-async function playSlides() {
+/** [asked] by hand, so say so if there's nothing to play. */
+async function playSlides(asked) {
   const run = ++slideRun;
   let queue = [];
   let shownAny = false;
@@ -859,7 +867,10 @@ async function playSlides() {
       if (!queue.length) {
         const r = await fetch('/api/slideshow', {cache: 'no-store'});
         queue = r.ok ? shuffled((await r.json()).photos) : [];
-        if (!queue.length) return stopSlides(run); // none yet, or turned off
+        if (!queue.length) { // none yet, or turned off
+          if (asked) toast('No photos to play yet, or the slideshow is off');
+          return stopSlides(run);
+        }
       }
       const img = new Image();
       img.alt = '';
@@ -918,6 +929,7 @@ function stopSlides(run) {
 addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true);
 setInterval(checkIdle, 1000);
 $('slides').onclick = () => stopSlides();
+$('play').onclick = () => playSlides(true);
 if (window.BoothApp?.unlock) {
   // the tablet app asks for a fingerprint instead of the password
   $('host').onclick = e => { e.preventDefault(); window.BoothApp.unlock(); };
