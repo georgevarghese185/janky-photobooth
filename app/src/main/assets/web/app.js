@@ -822,7 +822,106 @@ async function leave() {
   if (await send('POST', '/api/session/leave', 'Could not go back')) refreshSession();
 }
 
+// ---- slideshow: past photos on the welcome screen while nobody's there ----
+
+const SLIDES_AFTER_MS = 20000;
+const PRINT_EVERY_MS = 5500;
+const QR_GONE_MS = 2 * 60 * 1000; // a group that walked away from its QR code
+const PILE = 4;
+let touchedAt = Date.now();
+let slideTimer;
+let slideRun = 0; // bumped to stop the one that's playing
+let slidesTriedAt = 0;
+
+function checkIdle() {
+  const idle = Date.now() - touchedAt;
+  if (document.hidden || !$('dialog').hidden) return;
+  if (screen === 'shared' && idle > QR_GONE_MS) {
+    touchedAt = Date.now();
+    again();
+  } else if (screen === 'welcome' && !split && $('slides').hidden && idle > SLIDES_AFTER_MS && Date.now() - slidesTriedAt > 15000) {
+    slidesTriedAt = Date.now();
+    playSlides();
+  } else if (!$('slides').hidden && (screen !== 'welcome' || split)) {
+    stopSlides(); // another tablet started a session
+  }
+}
+
+const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+
+async function playSlides() {
+  const run = ++slideRun;
+  let queue = [];
+  let shownAny = false;
+  const next = async () => {
+    if (run !== slideRun) return;
+    try {
+      if (!queue.length) {
+        const r = await fetch('/api/slideshow', {cache: 'no-store'});
+        queue = r.ok ? shuffled((await r.json()).photos) : [];
+        if (!queue.length) return stopSlides(run); // none yet, or turned off
+      }
+      const img = new Image();
+      img.alt = '';
+      const photo = await fetch('/api/slideshow/' + queue.pop(), {cache: 'no-store'});
+      if (!photo.ok) throw new Error(photo.status);
+      img.src = URL.createObjectURL(await photo.blob());
+      await img.decode();
+      if (run !== slideRun) return URL.revokeObjectURL(img.src);
+      if (!shownAny) {
+        shownAny = true;
+        $('slides').hidden = false;
+        // the camera's stream isn't needed now, which lets the phone cool down
+        live.removeAttribute('src');
+        live.hidden = true;
+        seenSelf = false;
+      }
+      dropPrint(img);
+    } catch (e) { /* that one is gone, or a Wi-Fi blip: go on with the next */ }
+    if (run === slideRun) slideTimer = setTimeout(next, PRINT_EVERY_MS);
+  };
+  next();
+}
+
+/** Lands a photo on the pile, like a print put down on a table. */
+function dropPrint(img) {
+  const pile = $('pile');
+  const print = document.createElement('div');
+  print.className = 'print';
+  print.style.setProperty('--turn', (Math.random() * 10 - 5).toFixed(1) + 'deg');
+  print.style.setProperty('--x', (Math.random() * 8 - 4).toFixed(1) + '%');
+  print.style.setProperty('--y', (Math.random() * 6 - 3).toFixed(1) + '%');
+  print.append(img);
+  pile.append(print);
+  $('slideBack').src = img.src;
+  while (pile.children.length > PILE) removePrint(pile.firstChild);
+}
+
+function removePrint(print) {
+  URL.revokeObjectURL(print.firstChild.src);
+  print.remove();
+}
+
+function stopSlides(run) {
+  if (run && run !== slideRun) return;
+  slideRun++;
+  clearTimeout(slideTimer);
+  if ($('slides').hidden) return;
+  $('slides').hidden = true;
+  $('slideBack').removeAttribute('src');
+  [...$('pile').children].forEach(removePrint);
+  if (!split) connect();
+}
+
 // ---- wiring ----
+
+addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true);
+setInterval(checkIdle, 1000);
+$('slides').onclick = () => stopSlides();
+if (window.BoothApp?.unlock) {
+  // the tablet app asks for a fingerprint instead of the password
+  $('host').onclick = e => { e.preventDefault(); window.BoothApp.unlock(); };
+}
 
 timerButtons.forEach(b => { b.onclick = () => setTimer(Number(b.dataset.s)); });
 const saved = localStorage.getItem('pb.timer');

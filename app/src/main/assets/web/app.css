@@ -313,9 +313,29 @@ body.view #shared .tip { font-size: 20px; }
 body.view #sharedCount { font-size: 18px; }
 body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
 
+/* ---- slideshow on the unused welcome screen ---- */
+
+#slides { position: fixed; inset: 0; z-index: 4; overflow: hidden; background: var(--surface); animation: appear 900ms ease-out; cursor: pointer; }
+@keyframes appear { from { opacity: 0; } }
+#slideBack { position: absolute; inset: -80px; width: calc(100% + 160px); height: calc(100% + 160px); object-fit: cover; filter: blur(48px) saturate(1.2); opacity: 0.4; }
+#pile { position: absolute; inset: 5vh 4vw 5vh 40vw; }
+.print { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: translate(var(--x), var(--y)) rotate(var(--turn)); animation: land 800ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes land { from { opacity: 0; transform: translate(12%, -14%) rotate(14deg) scale(1.18); } }
+.print img { max-width: 92%; max-height: 88%; box-sizing: border-box; border: 14px solid #fffdf8; border-bottom-width: 54px; border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
+.print:not(:last-child) img { filter: brightness(0.72); transition: filter 800ms; }
+#slides .words { position: absolute; left: 5vw; top: 50%; translate: 0 -50%; width: 32vw; }
+#slides h1 { font-size: clamp(40px, 5vw, 76px); line-height: 1.06; font-weight: 700; letter-spacing: -1px; margin-bottom: 36px; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5); }
+#slides .pill { display: inline-flex; align-items: center; justify-content: center; gap: 12px; box-sizing: border-box; width: auto; min-height: 76px; padding: 0 40px; border-radius: 9999px; font-weight: 600; font-size: 26px; background: var(--primary); color: var(--on-primary); animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 50% { scale: 1.05; } }
+@media (orientation: portrait) {
+  #pile { inset: 4vh 5vw 38vh; }
+  #slides .words { left: 8vw; right: 8vw; top: auto; bottom: 7vh; translate: none; width: auto; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .print, #slides .pill { animation: none; } }
+
 /* ---- the host's way in, and the gallery behind it ---- */
 
-#host { display: none; position: fixed; left: 28px; bottom: 28px; z-index: 2; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; color: var(--on-surface); background: rgba(0, 0, 0, 0.45); opacity: 0.55; }
+#host { display: none; position: fixed; left: 28px; bottom: 28px; z-index: 4; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; color: var(--on-surface); background: rgba(0, 0, 0, 0.45); opacity: 0.55; }
 body[data-screen=welcome] #host { display: flex; }
 #host.alert { opacity: 1; }
 #host.alert::after { content: ''; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--primary-container); border: 2px solid var(--surface); }
@@ -338,7 +358,9 @@ body.host { height: auto; min-height: 100%; padding: 0 24px 120px; box-sizing: b
 .shot.on { outline: 4px solid var(--secondary); outline-offset: -4px; }
 .shot.on .pick { background: var(--secondary); color: var(--on-secondary); }
 .shot.gone { display: none; }
-#picked { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 3; width: min(560px, 100vw - 48px); box-sizing: border-box; padding: 12px 12px 12px 24px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 9999px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); font-size: 17px; }
+.shot.off img { opacity: 0.35; }
+.shot.off::after { content: 'Not in slideshow'; position: absolute; left: 8px; right: 8px; bottom: 8px; font: 600 12px/16px var(--body); text-align: center; pointer-events: none; }
+#picked { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 3; width: min(720px, 100vw - 48px); box-sizing: border-box; padding: 12px 12px 12px 24px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 9999px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); font-size: 17px; }
 #big { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: #0c0a0a; }
 #big .bar { padding: 12px 20px; }
 #strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }

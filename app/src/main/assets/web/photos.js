@@ -9,6 +9,8 @@ let shown = '';
 let bigGroup = null;
 let linkUrl = '';
 let busy = false;
+let leaving = false;
+let slideshow = true;
 
 let toastTimer;
 function toast(text) {
@@ -20,7 +22,7 @@ function toast(text) {
 
 async function get(url) {
   const r = await fetch(url, {cache: 'no-store'});
-  if (r.status === 401 || r.status === 403) location.replace('/login?next=/photos');
+  if ((r.status === 401 || r.status === 403) && !leaving) location.replace('/login?next=/photos');
   if (!r.ok) throw new Error(r.status);
   return r;
 }
@@ -33,13 +35,19 @@ const button = (label, onclick) => {
   return b;
 };
 
+let timer;
 async function refresh() {
+  clearTimeout(timer);
   try {
     const s = await (await get('/api/status')).json();
     const problems = boothProblems(s);
     $('health').classList.toggle('error', problems.length > 0);
     $('health').textContent = problems.join(' · ') || 'All good · phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : '');
-    const data = (await (await get('/api/admin/photos')).json()).groups;
+    const answer = await (await get('/api/admin/photos')).json();
+    const data = answer.groups;
+    slideshow = answer.slideshow;
+    $('slideshow').textContent = 'Slideshow: ' + (slideshow ? 'on' : 'off');
+    $('slideshow').setAttribute('aria-pressed', slideshow);
     const key = JSON.stringify(data);
     if (key !== shown) {
       shown = key;
@@ -50,7 +58,7 @@ async function refresh() {
     $('health').classList.add('error');
     $('health').textContent = 'Phone unreachable, retrying…';
   }
-  setTimeout(refresh, 5000);
+  timer = setTimeout(refresh, 5000);
 }
 
 function draw() {
@@ -77,7 +85,7 @@ function draw() {
     grid.className = 'grid';
     for (const p of group.photos) {
       const tile = document.createElement('div');
-      tile.className = 'shot';
+      tile.className = p.hidden ? 'shot off' : 'shot';
       tile.dataset.id = p.id;
       const open = document.createElement('button');
       open.setAttribute('aria-label', 'Open photo');
@@ -105,6 +113,8 @@ function draw() {
   drawPicked();
 }
 
+const allHidden = () => groups.every(g => g.photos.every(p => p.hidden || !picked.has(p.id)));
+
 function drawPicked() {
   document.querySelectorAll('.shot').forEach(t => {
     const on = picked.has(t.dataset.id);
@@ -113,6 +123,7 @@ function drawPicked() {
   });
   $('picked').hidden = !picked.size;
   $('pickedCount').textContent = plural(picked.size) + ' selected';
+  $('hide').textContent = allHidden() ? 'Show in slideshow' : 'Hide from slideshow';
 }
 
 // ---- one photo, swiping through its group ----
@@ -205,11 +216,34 @@ async function share(ids, from) {
 }
 
 $('share').onclick = () => share(groups.flatMap(g => g.photos.map(p => p.id)).filter(id => picked.has(id)), $('share'));
+async function post(url) {
+  try {
+    const r = await fetch(url, {method: 'POST'});
+    if (!r.ok) throw new Error(r.status);
+  } catch (e) {
+    toast('That didn’t work, try again');
+  }
+}
+$('slideshow').onclick = async () => {
+  await post('/api/admin/slideshow/' + (slideshow ? 'off' : 'on'));
+  refresh();
+};
+$('hide').onclick = async () => {
+  const to = allHidden() ? 'show' : 'hide';
+  for (const id of picked) await post('/api/admin/slideshow/' + to + '/' + id);
+  picked.clear();
+  refresh();
+};
 $('clear').onclick = () => { picked.clear(); drawPicked(); };
 $('done').onclick = () => app ? lock() : location.replace('/admin');
 
 /** Signs the host out before the guests get the tablet back. */
 async function lock() {
+  leaving = true;
+  if (app.park) {
+    app.park(); // keeps the login behind the tablet's fingerprint lock
+    return location.replace('/');
+  }
   try {
     await fetch('/api/logout', {method: 'POST'});
   } catch (e) { /* pagehide tries once more */ }
@@ -218,7 +252,11 @@ async function lock() {
 
 // On the booth's tablet, leaving this page locks it again, also when it's forgotten open
 if (app) {
-  addEventListener('pagehide', () => { fetch('/api/logout', {method: 'POST', keepalive: true}); });
+  addEventListener('pagehide', () => {
+    leaving = true;
+    if (app.park) app.park();
+    else fetch('/api/logout', {method: 'POST', keepalive: true});
+  });
   let idle;
   const wait = () => {
     clearTimeout(idle);

@@ -24,6 +24,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         private const val MIME_JS = "text/javascript; charset=utf-8"
         private const val MIME_CSS = "text/css; charset=utf-8"
 
+        private const val SLIDE_SIZE = 1600
         private const val GUEST_COOKIE = "pb_guest"
         private const val ADMIN_COOKIE = "pb_admin"
         private const val GUEST_MAX_AGE_SEC = 400 * 24 * 60 * 60 // Chrome's cap
@@ -128,6 +129,18 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/photos", Role.ADMIN, "photos.html"),
         script("/photos\\.js", Role.ADMIN, "photos.js"),
         get("/api/admin/photos", Role.ADMIN) { allPhotos() },
+        post("/api/admin/slideshow/(on|off)", Role.ADMIN) {
+            Slideshow.setEnabled(it.match.groupValues[1] == "on")
+            noContent()
+        },
+        post("/api/admin/slideshow/(hide|show)/([0-9_]{1,40})", Role.ADMIN) {
+            Slideshow.setHidden(it.match.groupValues[2], it.match.groupValues[1] == "hide")
+            noContent()
+        },
+        get("/api/slideshow", Role.GUEST) {
+            json(JSONObject().put("photos", JSONArray(Slideshow.photos().map { p -> p.id })))
+        },
+        get("/api/slideshow/([0-9_]{1,40})", Role.GUEST) { slide(it.match.groupValues[1]) },
         get("/api/admin/photos/qr/([0-9A-Za-z_-]{1,40})", Role.ADMIN) { groupQr(it.match.groupValues[1]) },
         get("/api/admin/photos/([0-9_]{1,40})", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::fullImage) },
         get("/api/admin/photos/([0-9_]{1,40})/thumb", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::thumbImage) },
@@ -540,19 +553,30 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         val groups = JSONArray()
         for (g in SessionHistory.groups()) {
             val photos = JSONArray()
-            for (p in g.photos) photos.put(JSONObject().put("id", p.id).put("takenAt", p.takenAt))
+            for (p in g.photos) photos.put(
+                JSONObject().put("id", p.id).put("takenAt", p.takenAt).put("hidden", Slideshow.isHidden(p.id))
+            )
             val o = JSONObject().put("id", g.id).put("startedAt", g.startedAt).put("photos", photos)
                 .put("current", active && g.id == current)
             UploadQueue.guestLink(g.id)?.let { (url, expiresAt) -> o.put("url", url).putOpt("expiresAt", expiresAt) }
             groups.put(o)
         }
-        return json(JSONObject().put("groups", groups))
+        return json(JSONObject().put("groups", groups).put("slideshow", Slideshow.enabled))
     }
 
     private fun groupQr(sessionId: String): Response {
         val url = UploadQueue.guestLink(sessionId)?.first ?: return notFound()
         return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
             .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    /** Guests can only ask for what the slideshow shows anyway. */
+    private fun slide(id: String): Response {
+        if (Slideshow.photos().none { it.id == id }) return notFound()
+        return pastPhoto(id) {
+            val jpeg = SessionPhotos.scaled(context, it, SLIDE_SIZE)
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong())
+        }
     }
 
     /** Not kept by the tablet's browser, since guests use it too. */

@@ -12,11 +12,12 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Lets the host's gallery use Android's share menu, which web pages can't open in an app like this.
+ * What the booth's pages can ask of this app: Android's share menu and the host's lock.
+ *
  * The page calls begin(), then add() per photo, then send(). Copies only live in the cache until the
  * next time. Called on the WebView's own thread.
  */
-class Sharer(private val activity: Activity) {
+class Sharer(private val activity: Activity, private val lock: HostLock) {
     private val folder = SharedPhotos.folder(activity)
 
     fun clear() {
@@ -61,6 +62,12 @@ class Sharer(private val activity: Activity) {
 
     @JavascriptInterface
     fun shareText(text: String) = open(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text))
+
+    @JavascriptInterface
+    fun park() = lock.park()
+
+    @JavascriptInterface
+    fun unlock() = activity.runOnUiThread { lock.unlock() }
 
     private fun open(intent: Intent) {
         activity.runOnUiThread {

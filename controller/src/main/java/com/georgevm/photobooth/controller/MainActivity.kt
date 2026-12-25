@@ -46,7 +46,8 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val network = Executors.newCachedThreadPool()
     private val finder by lazy { Finder(this) { probe(it) } }
-    private val sharer by lazy { Sharer(this) }
+    private val hostLock by lazy { HostLock(this, prefs, { address }) { web.loadUrl(it) } }
+    private val sharer by lazy { Sharer(this, hostLock) }
     private lateinit var prefs: SharedPreferences
     private lateinit var root: FrameLayout
     private lateinit var panel: LinearLayout
@@ -55,6 +56,7 @@ class MainActivity : Activity() {
     private var started = false
 
     /** The booth on screen, or the last one. */
+    @Volatile // also read by the page's calls
     private var address: Address? = null
     private var connected = false
 
@@ -93,6 +95,7 @@ class MainActivity : Activity() {
         }
         showSearching()
         network.execute { sharer.clear() }
+        hostLock.park() // in case the app was closed with the gallery open
     }
 
     override fun onStart() {
@@ -303,6 +306,7 @@ class MainActivity : Activity() {
         button(R.string.pair_yes, true) {
             // a new pairing starts without the old booth's login
             CookieManager.getInstance().removeAllCookies(null)
+            hostLock.forget()
             paired = fingerprint
             address = null
             loaded = false

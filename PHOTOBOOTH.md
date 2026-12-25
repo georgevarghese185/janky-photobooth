@@ -47,10 +47,16 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. Saved photos are never flipped.
 - One viewfinder at a time (newest wins).
 
+## Slideshow
+- After 20 s untouched on the welcome screen, photos of finished groups play as prints landing on a pile, next to the headline. A tap brings the welcome screen back. The camera stream stops meanwhile, so the phone cools down.
+- The host can turn it off, or hide single photos from it, in All photos.
+- A QR screen left alone for 2 minutes starts the next session by itself.
+
 ## All photos (host only)
 - `/photos`, admin login: every group since this was added, newest first, with its time, photos and guest QR code. For when a guest's QR code didn't work out. Opens from the small lock on the tablet's welcome screen or from the admin page.
 - Select photos and tap Share: Android's share menu in the tablet app, downloads in a browser.
 - On the tablet it locks again when it's closed or left alone for 3 minutes.
+- In the tablet app the booth password is needed once per 12 hours; in between, the tablet's fingerprint or screen lock opens it.
 - It only keeps references (`SessionHistory.kt`). Photos deleted by guests, or from the phone, don't show.
 - The lock gets a dot when something needs the host: Drive not connected, upload trouble, low battery, hot phone. The gallery says what.
 

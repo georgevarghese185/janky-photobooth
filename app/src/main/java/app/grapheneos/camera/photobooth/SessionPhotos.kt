@@ -28,7 +28,7 @@ object SessionPhotos {
         val bitmap = try {
             context.contentResolver.loadThumbnail(photo.uri, Size(THUMB_SIZE, THUMB_SIZE), null)
         } catch (e: IOException) {
-            decodeScaled(context, photo.uri) // some SAF providers have no thumbnails
+            decodeScaled(context, photo.uri, THUMB_SIZE) // some SAF providers have no thumbnails
         }
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out)
@@ -36,12 +36,22 @@ object SessionPhotos {
         return out.toByteArray().also { thumbCache.put(photo.id, it) }
     }
 
-    private fun decodeScaled(context: Context, uri: Uri): Bitmap {
+    /** The photo as a JPEG at most [size] pixels long. */
+    fun scaled(context: Context, photo: SessionPhoto, size: Int): ByteArray {
+        val bitmap = decodeScaled(context, photo.uri, size)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    private fun decodeScaled(context: Context, uri: Uri, size: Int): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val w = info.size.width
             val h = info.size.height
-            val scale = THUMB_SIZE.toFloat() / max(w, h)
+            val scale = size.toFloat() / max(w, h)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             if (scale < 1) {
                 decoder.setTargetSize(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()))
             }
