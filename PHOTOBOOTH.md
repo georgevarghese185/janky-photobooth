@@ -75,7 +75,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - If framing fails, the unframed photo is used.
 
 ## Filters
-- Face props (Party hat, Big ears) follow every face in the preview and are drawn into the saved photo (`FaceProps.kt`, `FaceGeometry.kt`). More to come: bunny ears, funny glasses, warped faces.
+- Face props (Party hat, Disguise, Big head, Big mouth, Bug eyes, Tiny face) follow every face in the preview and are applied to the saved photo (`FaceProps.kt`, `FaceGeometry.kt`). Idea for later: face swap.
 - Faces are found on the phone with MediaPipe's Face Landmarker (no Play Services). Pictures never leave the phone for this, and MediaPipe's usage statistics are switched off in the manifest. If face tracking fails, the plain preview and photo are used.
 - The model, `app/src/main/assets/face_landmarker.task`, comes from Google's Face Landmarker page.
 

@@ -45,7 +45,7 @@ class PhotoFilter(
     val vignette: Float = 0f,
     /** Grain amplitude as a fraction of full brightness, 0..1. */
     val grain: Float = 0f,
-    /** Drawn on every face instead of changing the colours. See FaceProps.kt. */
+    /** Done to every face instead of changing the colours. See FaceProps.kt. */
     val prop: Prop? = null,
 ) {
     /** True if the saved photo needs the per-pixel pass after the colour matrix. */
@@ -124,7 +124,11 @@ object PhotoFilters {
     val all: List<PhotoFilter> = listOf(
         NONE,
         PhotoFilter("hat", "Party hat", NONE.rgb, prop = Prop.PARTY_HAT),
-        PhotoFilter("ears", "Big ears", NONE.rgb, prop = Prop.BIG_EARS),
+        PhotoFilter("disguise", "Disguise", NONE.rgb, prop = Prop.DISGUISE),
+        PhotoFilter("bighead", "Big head", NONE.rgb, prop = Prop.BIG_HEAD),
+        PhotoFilter("bigmouth", "Big mouth", NONE.rgb, prop = Prop.BIG_MOUTH),
+        PhotoFilter("bugeyes", "Bug eyes", NONE.rgb, prop = Prop.BUG_EYES),
+        PhotoFilter("tinyface", "Tiny face", NONE.rgb, prop = Prop.TINY_FACE),
         look(
             "dreamy", "Dreamy", chain(saturation(1.08), tint(1.02, 1.0, 1.0)),
             tone = tone(contrast = -0.1, gamma = 0.92), glow = 0.7f,

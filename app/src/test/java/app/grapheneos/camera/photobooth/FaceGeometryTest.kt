@@ -5,9 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FaceGeometryTest {
-    private fun face(x: Float, y: Float, s: Float = 100f, nose: Float = 0.5f, seen: Long = 0) = Face(
-        Pt(x, y - s * 0.6f), Pt(x, y + s * 0.6f), Pt(x - s / 2, y), Pt(x + s / 2, y),
-        Pt(x - s / 2 + s * nose, y), Pt(x - s / 4, y), Pt(x + s / 4, y), seen,
+    private fun face(x: Float, y: Float, s: Float = 100f, seen: Long = 0) = Face(
+        listOf(
+            Pt(x, y - s * 0.6f), Pt(x, y + s * 0.6f), Pt(x - s / 2, y), Pt(x + s / 2, y), Pt(x, y + s * 0.1f),
+            Pt(x - s / 4, y - s * 0.1f), Pt(x + s / 4, y - s * 0.1f), Pt(x, y + s * 0.35f),
+        ),
+        seen,
     )
 
     @Test
@@ -32,15 +35,21 @@ class FaceGeometryTest {
 
     @Test
     fun tiltIsClockwise() {
-        val f = Face(Pt(110f, 0f), Pt(0f, 110f), Pt(0f, 0f), Pt(110f, 110f), Pt(55f, 55f), Pt(30f, 30f), Pt(80f, 80f))
+        val f = Face(listOf(Pt(110f, 0f), Pt(0f, 110f)) + List(6) { Pt(55f, 55f) })
         assertEquals(45f, f.tilt, 0.5f)
     }
 
     @Test
-    fun farEarDisappearsOnATurnedHead() {
-        assertEquals(2, FaceGeometry.ears(face(500f, 500f)).size)
-        val left = FaceGeometry.ears(face(500f, 500f, nose = 0.95f))
-        assertTrue(left.single().flip)
+    fun warpsNeverFold() {
+        val f = face(500f, 500f)
+        for (prop in Prop.entries) for (b in FaceGeometry.bulges(f, prop)) {
+            val along = List(101) { i ->
+                val p = b.center + Pt(b.radius * i / 100f, 0f)
+                (p + b.shift(p)).x
+            }
+            assertTrue("$prop", along.zipWithNext().all { (a, c) -> c > a })
+            assertEquals(b.center.x + b.radius, along.last(), 0.01f)
+        }
     }
 
     @Test

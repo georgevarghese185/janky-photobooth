@@ -5,11 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -19,8 +16,8 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Something funny drawn on every face. */
-enum class Prop { PARTY_HAT, BIG_EARS }
+/** Something funny done to every face. */
+enum class Prop { PARTY_HAT, DISGUISE, BIG_HEAD, BIG_MOUTH, BUG_EYES, TINY_FACE }
 
 /** Finds faces with MediaPipe. Everything runs on the phone. */
 @SuppressLint("StaticFieldLeak") // the application context
@@ -35,8 +32,9 @@ object FaceFinder {
     private const val LEFT = 234
     private const val RIGHT = 454
     private const val NOSE = 1
-    private const val LEFT_CHEEK = 50
-    private const val RIGHT_CHEEK = 280
+    private val LEFT_EYE = 33 to 133 // its corners
+    private val RIGHT_EYE = 362 to 263
+    private val LIPS = 13 to 14
 
     private var context: Context? = null
     private var landmarker: FaceLandmarker? = null
@@ -56,7 +54,14 @@ object FaceFinder {
             if (part !== image) part.recycle()
             result.faceLandmarks().map { marks ->
                 fun at(i: Int) = Pt(r.x + marks[i].x() * r.w, r.y + marks[i].y() * r.h)
-                Face(at(TOP), at(CHIN), at(LEFT), at(RIGHT), at(NOSE), at(LEFT_CHEEK), at(RIGHT_CHEEK), now)
+                fun between(i: Pair<Int, Int>) = (at(i.first) + at(i.second)) * 0.5f
+                Face(
+                    listOf(
+                        at(TOP), at(CHIN), at(LEFT), at(RIGHT), at(NOSE),
+                        between(LEFT_EYE), between(RIGHT_EYE), between(LIPS),
+                    ),
+                    now,
+                )
             }.filter { it.size >= MIN_SIZE && FaceGeometry.isWhole(it, r, image.width, image.height) }
         }
         return FaceGeometry.withoutDuplicates(faces)
@@ -86,7 +91,10 @@ object FaceProps {
     }
 
     private val hat by lazy { Sprite("faces/hat.png") }
-    private val ear by lazy { Sprite("faces/ear.png") }
+    private val disguise by lazy { Sprite("faces/disguise.png") }
+
+    /** The warps move a grid of this many cells each way. */
+    private const val MESH = 36
 
     /** Draws [prop] on every face in a full-size photo. [photo] must be mutable. */
     fun apply(photo: Bitmap, prop: Prop) {
@@ -97,56 +105,55 @@ object FaceProps {
         val faces = FaceFinder.find(copy, FaceGeometry.searchRegions(copy.width, copy.height))
         val up = photo.width / copy.width.toFloat()
         if (copy !== photo) copy.recycle()
-        draw(photo, prop, faces.map { f ->
-            val p = f.points.map { it * up }
-            Face(p[0], p[1], p[2], p[3], p[4], p[5], p[6])
-        })
+        draw(photo, prop, faces.map { it.scaled(up) })
     }
 
     /** Far faces first, so the people in front cover them. */
     fun draw(image: Bitmap, prop: Prop, faces: List<Face>) {
-        // read before anything is drawn over the picture
-        val work = faces.sortedBy { it.size }.map { it to if (prop == Prop.BIG_EARS) skinColor(image, it) else 0 }
         val canvas = Canvas(image)
-        for ((face, skin) in work) when (prop) {
-            Prop.PARTY_HAT -> draw(canvas, hat, FaceGeometry.hat(face), null)
-            Prop.BIG_EARS -> FaceGeometry.ears(face).forEach { draw(canvas, ear, it, skin) }
+        for (face in faces.sortedBy { it.size }) {
+            warp(image, canvas, FaceGeometry.bulges(face, prop))
+            when (prop) {
+                Prop.PARTY_HAT -> draw(canvas, hat, FaceGeometry.hat(face))
+                Prop.DISGUISE -> draw(canvas, disguise, FaceGeometry.disguise(face))
+                else -> {}
+            }
         }
     }
 
-    private fun draw(canvas: Canvas, sprite: Sprite, p: Placement, tint: Int?) {
+    private fun warp(image: Bitmap, canvas: Canvas, bulges: List<Bulge>) {
+        if (bulges.isEmpty()) return
+        val x0 = bulges.minOf { it.center.x - it.radius }.toInt().coerceIn(0, image.width - 1)
+        val y0 = bulges.minOf { it.center.y - it.radius }.toInt().coerceIn(0, image.height - 1)
+        val x1 = bulges.maxOf { it.center.x + it.radius }.toInt().coerceIn(0, image.width)
+        val y1 = bulges.maxOf { it.center.y + it.radius }.toInt().coerceIn(0, image.height)
+        if (x1 - x0 < 2 || y1 - y0 < 2) return
+
+        val part = Bitmap.createBitmap(image, x0, y0, x1 - x0, y1 - y0) // a copy, as image is mutable
+        val grid = FloatArray((MESH + 1) * (MESH + 1) * 2)
+        var i = 0
+        for (row in 0..MESH) for (col in 0..MESH) {
+            val p = Pt(x0 + part.width * col / MESH.toFloat(), y0 + part.height * row / MESH.toFloat())
+            val moved = bulges.fold(p) { to, bulge -> to + bulge.shift(p) }
+            grid[i++] = moved.x
+            grid[i++] = moved.y
+        }
+        canvas.save()
+        canvas.clipRect(x0, y0, x1, y1)
+        canvas.drawBitmapMesh(part, MESH, MESH, grid, 0, null, 0, Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+        part.recycle()
+    }
+
+    private fun draw(canvas: Canvas, sprite: Sprite, p: Placement) {
         val bitmap = sprite.forWidth(p.width)
         val matrix = Matrix().apply {
             setTranslate(-p.ax * bitmap.width, -p.ay * bitmap.height)
-            postScale((if (p.flip) -1 else 1) * p.width / bitmap.width, p.height / bitmap.height)
+            postScale(p.width / bitmap.width, p.height / bitmap.height)
             postRotate(p.degrees)
             postTranslate(p.anchor.x, p.anchor.y)
         }
-        canvas.drawBitmap(bitmap, matrix, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
-            if (tint != null) colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.MULTIPLY)
-        })
-    }
-
-    /** The average colour of the cheeks, a little lighter because the ear's own shading darkens it. */
-    private fun skinColor(image: Bitmap, f: Face): Int {
-        var r = 0
-        var g = 0
-        var b = 0
-        var n = 0
-        val reach = f.size * 0.04f
-        for (cheek in listOf(f.leftCheek, f.rightCheek)) for (dy in -2..2) for (dx in -2..2) {
-            val x = (cheek.x + dx * reach / 2).toInt()
-            val y = (cheek.y + dy * reach / 2).toInt()
-            if (x !in 0 until image.width || y !in 0 until image.height) continue
-            val c = image.getPixel(x, y)
-            r += Color.red(c)
-            g += Color.green(c)
-            b += Color.blue(c)
-            n++
-        }
-        if (n == 0) return Color.rgb(224, 172, 140)
-        fun lift(sum: Int) = (sum / n * 1.1f).toInt().coerceAtMost(255)
-        return Color.rgb(lift(r), lift(g), lift(b))
+        canvas.drawBitmap(bitmap, matrix, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
     }
 }
 

@@ -14,31 +14,28 @@ data class Pt(val x: Float, val y: Float) {
     val length get() = hypot(x, y)
 }
 
-/** The few landmarks the props need. Left and right are the image's, not the person's. */
-class Face(
-    val top: Pt, val chin: Pt, val left: Pt, val right: Pt, val nose: Pt, val leftCheek: Pt, val rightCheek: Pt,
-    val seenMs: Long = 0,
-) {
-    val points get() = listOf(top, chin, left, right, nose, leftCheek, rightCheek)
+/** The few landmarks the props need, in [points]. Left and right are the image's, not the person's. */
+class Face(val points: List<Pt>, val seenMs: Long = 0) {
+    val top get() = points[0]
+    val chin get() = points[1]
+    val left get() = points[2]
+    val right get() = points[3]
+    val nose get() = points[4]
+    val leftEye get() = points[5]
+    val rightEye get() = points[6]
+    val mouth get() = points[7]
+
     val center = (top + chin) * 0.5f
+    val eyes = (leftEye + rightEye) * 0.5f
 
     /** Face width. A turned head looks narrower, so the height counts too. */
     val size = max((right - left).length, (top - chin).length * 0.78f)
 
-    /** Unit vectors along the head. */
+    /** Unit vector from the chin to the forehead. */
     val up = (top - chin) * (1f / max(1f, (top - chin).length))
-    val across = Pt(-up.y, up.x)
 
     /** Clockwise tilt of the head in degrees. */
     val tilt = Math.toDegrees(atan2(up.x.toDouble(), -up.y.toDouble())).toFloat()
-
-    /** Where the nose is between the sides: 0.5 looks at the camera, 0 and 1 are full profile. */
-    val turn: Float = run {
-        val w = right - left
-        val d = nose - left
-        val len = w.x * w.x + w.y * w.y
-        if (len < 1f) 0.5f else ((d.x * w.x + d.y * w.y) / len).coerceIn(0f, 1f)
-    }
 
     fun isSameAs(o: Face) = (center - o.center).length < 0.5f * max(size, o.size)
 
@@ -46,22 +43,31 @@ class Face(
     fun smoothedFrom(old: Face): Face {
         val move = (center - old.center).length / max(1f, size)
         val k = (0.4f + move * 6f).coerceAtMost(1f)
-        val p = points.zip(old.points) { n, o -> o + (n - o) * k }
-        return Face(p[0], p[1], p[2], p[3], p[4], p[5], p[6], seenMs)
+        return Face(points.zip(old.points) { n, o -> o + (n - o) * k }, seenMs)
     }
+
+    fun scaled(k: Float) = Face(points.map { it * k }, seenMs)
 }
 
 class Region(val x: Int, val y: Int, val w: Int, val h: Int)
 
-/** Where to draw a picture: [anchor] is the image point its (ax, ay) spot lands on, turned by [degrees]. */
+/** Where to draw a picture: its (ax, ay) spot lands on [anchor], and it's turned by [degrees]. */
 class Placement(
-    val anchor: Pt, val ax: Float, val ay: Float, val width: Float, val height: Float,
-    val degrees: Float, val flip: Boolean = false,
+    val anchor: Pt, val ax: Float, val ay: Float, val width: Float, val height: Float, val degrees: Float,
 )
+
+/** Magnifies (k > 0) or shrinks (k < 0) a round patch. Nothing moves at its edge. Folds above k = 1.2. */
+class Bulge(val center: Pt, val radius: Float, val k: Float) {
+    /** How far the picture at [p] moves. */
+    fun shift(p: Pt): Pt {
+        val d = p - center
+        val q = 1f - (d.x * d.x + d.y * d.y) / (radius * radius)
+        return if (q <= 0f) Pt(0f, 0f) else d * (k * q * q)
+    }
+}
 
 object FaceGeometry {
     const val HAT_ASPECT = 400f / 500f
-    const val EAR_ASPECT = 310f / 500f
 
     /**
      * The face detector shrinks what it gets to a small square, so faces at the back of a group get
@@ -106,15 +112,27 @@ object FaceGeometry {
         return Placement(f.top + f.up * (f.size * 0.2f), 0.5f, 0.93f, width, width / HAT_ASPECT, f.tilt + 7f)
     }
 
-    /** The ear on the far side of a turned head shrinks, then goes. */
-    fun ears(f: Face): List<Placement> = listOf(true, false).mapNotNull { isLeft ->
-        val room = if (isLeft) f.turn else 1f - f.turn
-        val visible = ((room - 0.12f) / 0.23f).coerceIn(0f, 1f)
-        if (visible == 0f) return@mapNotNull null
-        val height = f.size * 1.0f
-        Placement(
-            (if (isLeft) f.left else f.right) - f.up * (f.size * 0.04f), 0.1f, 0.55f,
-            height * EAR_ASPECT * (0.4f + 0.6f * visible), height, f.tilt, flip = isLeft,
-        )
+    /** Glasses over the eyes and a moustache above the mouth, stretched to fit both. */
+    fun disguise(f: Face): Placement {
+        val eyesToMouth = (f.eyes - f.mouth).let { it.x * f.up.x + it.y * f.up.y }.coerceAtLeast(f.size * 0.2f)
+        // on a turned head the eyes look closer together
+        val between = max((f.rightEye - f.leftEye).length, f.size * 0.36f)
+        return Placement(f.eyes, 0.5f, 130f / 420f, between / 0.4f, eyesToMouth * 0.93f * 420f / 215f, f.tilt)
+    }
+
+    fun bulges(f: Face, prop: Prop): List<Bulge> {
+        val s = f.size
+        return when (prop) {
+            Prop.PARTY_HAT -> emptyList()
+            Prop.DISGUISE -> listOf(Bulge(f.nose, s * 0.27f, 1f))
+            Prop.BIG_HEAD -> listOf(Bulge(f.center + f.up * (s * 0.15f), s * 1.35f, 0.75f))
+            Prop.BIG_MOUTH -> listOf(Bulge(f.mouth, s * 0.62f, 1.1f))
+            Prop.BUG_EYES -> {
+                // the circles must not overlap, or the nose bridge folds
+                val r = max((f.rightEye - f.leftEye).length * 0.54f, s * 0.2f)
+                listOf(Bulge(f.leftEye, r, 1.1f), Bulge(f.rightEye, r, 1.1f))
+            }
+            Prop.TINY_FACE -> listOf(Bulge(f.center - f.up * (s * 0.02f), s * 0.86f, -0.52f))
+        }
     }
 }
