@@ -8,15 +8,24 @@
 </head>
 <body class="page home">
 <header class="bar"><button id="back" class="round" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Status</h1></header>
-<section id="now" class="card"><h2 id="nowTitle">Checking the booth…</h2><p id="nowText"></p></section>
-<div id="parts"></div>
+
+<div id="dial"><div id="ring"></div><div id="dialText" role="status"><strong id="dialTitle">…</strong><small id="dialSub">Checking the booth</small></div></div>
+
+<div id="broken"></div>
+<section id="fineCard" class="card" hidden><h2>Working</h2><ul id="fine"></ul></section>
+
 <section class="card">
   <label class="switch"><span><b>Tell me when something changes</b><small>A sound and a buzz while this page is open</small></span><input id="alerts" type="checkbox"></label>
 </section>
-<section class="card">
-  <h2>What happened</h2>
-  <ul id="events"></ul>
-</section>
+<details class="card"><summary>What happened</summary><ul id="events"></ul></details>
+
+<div id="fix" class="scrim" hidden>
+  <div class="modal small" role="dialog" aria-labelledby="fixTitle">
+    <h2 id="fixTitle"></h2>
+    <div id="fixBody"></div>
+    <div class="foot"><button id="fixClose" class="pill">Close</button></div>
+  </div>
+</div>
 <script src="/hostlock.js"></script>
 <script src="/health.js"></script>
 <script src="/status.js"></script>

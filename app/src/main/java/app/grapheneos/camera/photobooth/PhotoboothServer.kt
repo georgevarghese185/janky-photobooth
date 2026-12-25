@@ -152,7 +152,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             Headline.set(it.body?.optString("text").orEmpty())
             noContent()
         },
-        get("/api/admin/host-qr", Role.ADMIN) { hostQr() },
+        get("/api/admin/host-qr", Role.ADMIN) { addressQr("admin") },
+        get("/api/admin/tablet-qr", Role.ADMIN) { addressQr("") },
+        post("/api/admin/uploads/retry", Role.ADMIN) { UploadQueue.retryAll(); noContent() },
         page("/status\\.html", Role.ADMIN, "status.html"),
         script("/status\\.js", Role.ADMIN, "status.js"),
         script("/viewer\\.js", Role.ADMIN, "viewer.js"),
@@ -573,10 +575,10 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return json(JSONObject().put("groups", groups).put("mode", Slideshow.mode))
     }
 
-    /** Opens the host's page on another phone. */
-    private fun hostQr(): Response {
+    /** Opens a page of the booth on another device: the host's, or the booth itself. */
+    private fun addressQr(path: String): Response {
         val url = NetworkInfo.serverUrl(listeningPort) ?: return notFound()
-        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url + "admin"))
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url + path))
             .apply { addHeader("Cache-Control", "no-store") }
     }
 
@@ -736,6 +738,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("headline", Headline.text)
             put("slideshow", Slideshow.enabled)
             put("kiosk", Kiosk.on)
+            if (role == Role.ADMIN) put("certStart", TlsCert.fingerprint().take(11))
             put("build", BuildConfig.BOOTH_VERSION)
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)

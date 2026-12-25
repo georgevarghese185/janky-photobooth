@@ -157,6 +157,21 @@ object UploadQueue {
         if (expiry != null && !expiry.isAfter(Instant.now())) null else url to expiry?.toString()
     }
 
+    /** The host's "Try again": everything that was given up on gets a fresh start, in its old order. */
+    fun retryAll() {
+        lock.withLock {
+            for (op in ops) if (op.state == FAILED) {
+                op.state = PENDING
+                op.attempts = 0
+                op.refusals = 0
+                op.nextAttemptAt = 0
+            }
+            save()
+        }
+        wake()
+        PhotoboothSession.uploadStatusChanged()
+    }
+
     /** Retries the head op now, e.g. after Drive connects. */
     fun wake() {
         lock.withLock {

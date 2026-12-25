@@ -322,6 +322,7 @@ async function loadStatus() {
     s = await r.json();
   } catch (e) {
     $('now').className = 'card bad';
+    $('nowRing').replaceChildren(statusRing([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]));
     $('nowTitle').textContent = 'The phone isn’t answering';
     $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
     return;
@@ -329,8 +330,10 @@ async function loadStatus() {
   const parts = boothParts(s, !!app);
   const bad = parts.filter(p => !p.ok);
   $('now').className = 'card ' + (bad.length ? 'bad' : 'good');
-  $('nowTitle').textContent = bad.length ? 'Needs a look' : 'Everything’s working';
-  $('checks').replaceChildren(...(bad.length ? bad.map(p => check(false, p.name + ': ' + p.text + '. ' + p.fix))
+  $('nowRing').replaceChildren(statusRing([{id: 'phone', ok: true}, ...parts]));
+  $('nowMore').textContent = bad.length ? 'Fix it ›' : 'See status ›';
+  $('nowTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
+  $('checks').replaceChildren(...(bad.length ? bad.map(p => check(false, p.name + ': ' + p.text))
     : [check(true, 'Camera, tablet, uploads and Google Drive'), check(true, 'Phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ''))]));
   $('stream').textContent = s.stream.bound ? s.stream.width + ' × ' + s.stream.height + ', ' + s.stream.fps + ' per second' : 'off';
   $('kioskOn').checked = s.kiosk;
