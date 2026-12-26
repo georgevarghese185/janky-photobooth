@@ -10,6 +10,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
@@ -53,6 +54,8 @@ object UploadQueue {
         var started: Boolean = false, // a create may have reached Google: check for it first
         var lastError: String? = null,
         var refusals: Int = 0, // failed tries where Google was reached
+        val pickup: Pickup? = null, // null on legacy Drive shares
+        var listId: String? = null,
     ) {
         var nextAttemptAt = 0L // elapsedRealtime, in memory only
     }
@@ -61,6 +64,8 @@ object UploadQueue {
         var folderId: String? = null,
         val files: MutableMap<String, String> = mutableMapOf(), // photo id to Drive file id
         var shareUrl: String? = null,
+        var expiresAt: Instant? = null,
+        var sharedCount: Int = 0,
     )
 
     private val lock = ReentrantLock()
@@ -119,15 +124,52 @@ object UploadQueue {
         wake()
     }
 
-    /** Shares the session's folder once everything queued before it is done. */
-    fun enqueueShare(sessionId: String) {
-        lock.withLock {
-            if (ops.none { it.type == SHARE && it.sessionId == sessionId }) {
-                ops.add(Op(nextSeq++, SHARE, sessionId, "", null))
-                save()
-            }
+    /** Called with the session lock. An already committed result wins after a process restart. */
+    internal fun enqueueShare(sessionId: String, pickup: Pickup?): String? = lock.withLock {
+        val url = sessions[sessionId]?.shareUrl
+        if (url != null) return url
+        if (ops.none { it.type == SHARE && it.sessionId == sessionId }) {
+            ops.add(Op(nextSeq++, SHARE, sessionId, "", null, pickup = pickup))
+            save()
         }
         wake()
+        null
+    }
+
+    /** Admin recovery for guests who left the booth while the network was down. */
+    fun recentPickups(): JSONArray = lock.withLock {
+        val now = Instant.now()
+        val entries = JSONArray()
+        for ((id, session) in sessions.entries.toList().asReversed()) {
+            val expiry = session.expiresAt ?: continue
+            if (session.shareUrl == null || !expiry.isAfter(now)) continue
+            entries.put(JSONObject().put("session", id).put("count", session.sharedCount)
+                .put("url", session.shareUrl).put("expiresAt", expiry.toString()))
+        }
+        entries
+    }
+
+    /** A finished session's guest link and when it expires, if it still works. */
+    fun guestLink(sessionId: String): Pair<String, String?>? = lock.withLock {
+        val session = sessions[sessionId] ?: return null
+        val url = session.shareUrl ?: return null
+        val expiry = session.expiresAt
+        if (expiry != null && !expiry.isAfter(Instant.now())) null else url to expiry?.toString()
+    }
+
+    /** The host's "Try again": everything that was given up on gets a fresh start, in its old order. */
+    fun retryAll() {
+        lock.withLock {
+            for (op in ops) if (op.state == FAILED) {
+                op.state = PENDING
+                op.attempts = 0
+                op.refusals = 0
+                op.nextAttemptAt = 0
+            }
+            save()
+        }
+        wake()
+        PhotoboothSession.uploadStatusChanged()
     }
 
     /** Retries the head op now, e.g. after Drive connects. */
@@ -262,11 +304,35 @@ object UploadQueue {
     }
 
     private fun share(op: Op) {
-        // a session whose uploads all failed gets an empty folder
-        val folderId = lock.withLock { sessions[op.sessionId]?.folderId }
-            ?: sessionFolder(op.sessionId)
-        val url = Drive.shareFolder(folderId)
-        finish(op) { it.shareUrl = url }
+        val pickup = op.pickup
+        val url: String
+        var count = 0
+        if (pickup == null) {
+            val folderId = lock.withLock { sessions[op.sessionId]?.folderId }
+                ?: sessionFolder(op.sessionId)
+            url = Drive.shareFolder(folderId)
+        } else {
+            val (folderId, files) = lock.withLock {
+                val session = sessions[op.sessionId]
+                val folder = session?.folderId ?: throw DriveException("No uploaded photos", 400)
+                folder to session.files.toMap()
+            }
+            val manifest = pickup.manifest(files)
+            val listId = op.listId ?: Drive.newPickupId()
+            lock.withLock {
+                op.listId = listId
+                // Do not create anything remotely unless retries can use this same ID and key.
+                if (!save()) throw DriveException("Could not save pickup for retry", 503)
+            }
+            Drive.writePickup(folderId, listId, manifest)
+            count = manifest.getJSONArray("files").length()
+            url = pickup.url(listId)
+        }
+        finish(op) {
+            it.shareUrl = url
+            it.expiresAt = pickup?.expiresAt
+            it.sharedCount = count
+        }
         PhotoboothSession.shareReady(op.sessionId, url) // outside the queue lock
     }
 
@@ -378,7 +444,7 @@ object UploadQueue {
 
     private fun file() = AtomicFile(File(appContext!!.filesDir, PATH))
 
-    private fun save() {
+    private fun save(): Boolean {
         val file = file()
         var out: FileOutputStream? = null
         try {
@@ -386,10 +452,12 @@ object UploadQueue {
             out = file.startWrite()
             out.write(json().toString().toByteArray())
             file.finishWrite(out)
+            return true
         } catch (e: Exception) {
             // don't crash the app over persistence
             if (out != null) file.failWrite(out)
             Log.e(TAG, "Could not save the queue", e)
+            return false
         }
     }
 
@@ -408,6 +476,8 @@ object UploadQueue {
                     .put("refusals", op.refusals)
                     .put("started", op.started)
                     .putOpt("lastError", op.lastError)
+                    .putOpt("pickup", op.pickup?.json())
+                    .putOpt("listId", op.listId)
             )
         }
         val sessionObject = JSONObject()
@@ -419,6 +489,8 @@ object UploadQueue {
                 JSONObject()
                     .putOpt("folderId", session.folderId)
                     .putOpt("shareUrl", session.shareUrl)
+                    .putOpt("expiresAt", session.expiresAt?.toString())
+                    .put("sharedCount", session.sharedCount)
                     .put("files", files)
             )
         }
@@ -442,6 +514,8 @@ object UploadQueue {
                 started = o.getBoolean("started"),
                 lastError = o.optString("lastError").ifEmpty { null },
                 refusals = o.optInt("refusals"),
+                pickup = if (o.has("pickup")) Pickup.read(o.getJSONObject("pickup")) else null,
+                listId = o.optString("listId").ifEmpty { null },
             )
             // the app stopped mid-upload
             if (op.state == UPLOADING) {
@@ -456,6 +530,8 @@ object UploadQueue {
             val session = SessionDrive(
                 folderId = o.optString("folderId").ifEmpty { null },
                 shareUrl = o.optString("shareUrl").ifEmpty { null },
+                expiresAt = o.optString("expiresAt").takeIf { it.isNotEmpty() }?.let(Instant::parse),
+                sharedCount = o.optInt("sharedCount"),
             )
             val files = o.getJSONObject("files")
             for (photoId in files.keys()) session.files[photoId] = files.getString(photoId)

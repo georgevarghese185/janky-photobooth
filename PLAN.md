@@ -23,7 +23,7 @@ Detailed steps: [docs/archive/phase-1-implementation.md](docs/archive/phase-1-im
 
 ### 2. Live preview (MJPEG)
 Detailed steps: [docs/archive/phase-2-implementation.md](docs/archive/phase-2-implementation.md).
-- `ImageAnalysis` → JPEG (~720p, ~15 fps) → `/stream` as `multipart/x-mixed-replace`. One viewer at a time (newest wins), bound only while it watches (10 s grace after it leaves).
+- `ImageAnalysis` → JPEG (1280x960 at 4:3, ~15 fps) → `/stream` as `multipart/x-mixed-replace`. One viewer at a time (newest wins), bound only while it watches (10 s grace after it leaves).
 - Controller page shows the stream full-screen.
 - **Verify:** wave at the phone; check lag and phone temperature.
 

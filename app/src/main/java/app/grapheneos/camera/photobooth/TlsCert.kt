@@ -64,6 +64,9 @@ object TlsCert {
         return context.serverSocketFactory
     }
 
+    fun isOwn(certificate: X509Certificate): Boolean =
+        certificate.encoded.contentEquals(keyStore().getCertificate(ALIAS).encoded)
+
     /** SHA-256 of the certificate as colon-separated hex, the way browsers show it. */
     fun fingerprint(): String {
         val der = keyStore().getCertificate(ALIAS).encoded

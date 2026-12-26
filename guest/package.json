@@ -1,0 +1,22 @@
+{
+  "name": "photobooth-pickup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "demo": "bash demo/build.sh",
+    "rehearse": "node demo/rehearse.js",
+    "check-drive": "node check-drive.js"
+  },
+  "dependencies": {
+    "google-auth-library": "^11.4.1"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

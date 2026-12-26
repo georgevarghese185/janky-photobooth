@@ -1,4 +1,6 @@
+import groovy.json.JsonSlurper
 import java.io.FileInputStream
+import java.net.URI
 import java.util.Properties
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -50,6 +52,11 @@ android {
         targetSdk = 37
         versionCode = 95
         versionName = versionCode.toString()
+        buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"\"")
+        buildConfigField("String", "DEFAULT_DRIVE_CLIENT_ID", "\"\"")
+        // shown to the host; the tablet reloads its page when it changes
+        buildConfigField("String", "BOOTH_VERSION", "\"12\"")
+        buildConfigField("String", "DEFAULT_DRIVE_CLIENT_SECRET", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -66,8 +73,33 @@ android {
         }
 
         getByName("debug") {
-            applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Janky Photobooth d")
+            // Test pickup alongside a working booth without replacing its data or signing key.
+            val pickupTest = providers.gradleProperty("pickupTest").isPresent
+            applicationIdSuffix = if (pickupTest) ".pickup" else ".dev"
+            resValue("string", "app_name", if (pickupTest) "Booth Pickup Test" else "Janky Photobooth d")
+            // Only the side-by-side rehearsal app may default to a specific guest server.
+            if (pickupTest) {
+                providers.gradleProperty("pickupOrigin").orNull?.let { origin ->
+                    val url = URI.create(origin)
+                    require(origin.length <= 255 && url.scheme == "https" && !url.host.isNullOrEmpty() &&
+                        origin == "https://" + url.host) { "pickupOrigin must be an HTTPS hostname without a path" }
+                    buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"${origin}\"")
+                }
+                // Google's client file, kept outside the repo. It ends up in the APK: keep that private.
+                providers.gradleProperty("driveClient").orNull?.let { path ->
+                    val json = JsonSlurper().parse(rootProject.file(path)) as Map<*, *>
+                    val client = json["installed"] as? Map<*, *> ?: json
+                    for ((field, key) in listOf(
+                        "DEFAULT_DRIVE_CLIENT_ID" to "client_id", "DEFAULT_DRIVE_CLIENT_SECRET" to "client_secret",
+                    )) {
+                        val value = client[key] as? String
+                        require(!value.isNullOrEmpty() && value.all { it.isLetterOrDigit() || it in "-_." }) {
+                            "driveClient has no usable $key"
+                        }
+                        buildConfigField("String", field, "\"$value\"")
+                    }
+                }
+            }
             // isDebuggable = false
         }
 
@@ -88,6 +120,7 @@ android {
 
     androidResources {
         localeFilters += listOf("en")
+        noCompress += "task" // MediaPipe maps the face model straight from the APK
     }
 }
 
@@ -101,7 +134,10 @@ dependencies {
 
     implementation(libs.zxing.core)
     implementation(libs.nanohttpd)
+    implementation(libs.mediapipe.tasks.vision)
 
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.ext.junit.ktx)
     androidTestImplementation(libs.androidx.test.rules)

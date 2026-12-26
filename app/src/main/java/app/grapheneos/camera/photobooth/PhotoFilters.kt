@@ -45,6 +45,8 @@ class PhotoFilter(
     val vignette: Float = 0f,
     /** Grain amplitude as a fraction of full brightness, 0..1. */
     val grain: Float = 0f,
+    /** Done to every face instead of changing the colours. See FaceProps.kt. */
+    val prop: Prop? = null,
 ) {
     /** True if the saved photo needs the per-pixel pass after the colour matrix. */
     val needsPixelPass get() = tone != null || split != null || glow > 0f || outline > 0f
@@ -121,43 +123,22 @@ object PhotoFilters {
 
     val all: List<PhotoFilter> = listOf(
         NONE,
-        look("bw", "B&W", chain(saturation(0.0), contrast(1.05)), tone = tone(contrast = 0.35)),
+        PhotoFilter("hat", "Party hat", NONE.rgb, prop = Prop.PARTY_HAT),
+        PhotoFilter("disguise", "Disguise", NONE.rgb, prop = Prop.DISGUISE),
+        PhotoFilter("bighead", "Big head", NONE.rgb, prop = Prop.BIG_HEAD),
+        PhotoFilter("bigmouth", "Big mouth", NONE.rgb, prop = Prop.BIG_MOUTH),
+        PhotoFilter("bugeyes", "Bug eyes", NONE.rgb, prop = Prop.BUG_EYES),
+        PhotoFilter("tinyface", "Tiny face", NONE.rgb, prop = Prop.TINY_FACE),
         look(
-            "sepia", "Sepia", chain(saturation(0.0), tint(1.08, 0.97, 0.82)),
-            tone = tone(contrast = 0.15, lift = 0.05),
-        ),
-        look(
-            "warm", "Warm", chain(tint(1.05, 1.0, 0.9), saturation(1.1)),
-            tone = tone(contrast = 0.12), split = floatArrayOf(0f, 2f, -5f, 7f),
-        ),
-        look(
-            "cool", "Cool", chain(tint(0.94, 1.0, 1.06), saturation(1.05)),
-            tone = tone(contrast = 0.1), split = floatArrayOf(6f, -2f, 1f, -3f),
-        ),
-        look("vivid", "Vivid", chain(saturation(1.4)), tone = tone(contrast = 0.35)),
-        look("fade", "Fade", chain(saturation(0.8)), tone = tone(contrast = -0.05, lift = 0.1, crush = 0.03)),
-        look(
-            "soft", "Soft", chain(saturation(1.1), tint(1.03, 1.0, 0.97)),
-            tone = tone(contrast = -0.15, gamma = 0.9),
+            "dreamy", "Dreamy", chain(saturation(1.08), tint(1.02, 1.0, 1.0)),
+            tone = tone(contrast = -0.1, gamma = 0.92), glow = 0.7f,
         ),
         look(
             "film", "Film", chain(saturation(0.85), tint(1.04, 1.0, 0.92)),
             tone = tone(contrast = 0.2, lift = 0.05, crush = 0.03),
             split = floatArrayOf(6f, -4f, -5f, 6f), vignette = 0.35f, grain = 0.06f,
         ),
-        // teal shadows, orange highlights
-        look(
-            "cinema", "Cinema", chain(saturation(1.1)),
-            tone = tone(contrast = 0.3, lift = 0.03), split = floatArrayOf(14f, -10f, -12f, 14f),
-        ),
-        look(
-            "dreamy", "Dreamy", chain(saturation(1.08), tint(1.02, 1.0, 1.0)),
-            tone = tone(contrast = -0.1, gamma = 0.92), glow = 0.7f,
-        ),
-        look(
-            "comic", "Comic", chain(saturation(1.6), contrast(1.1)),
-            tone = tone(contrast = 0.2, levels = 5), outline = 0.85f,
-        ),
+        look("bw", "B&W", chain(saturation(0.0), contrast(1.05)), tone = tone(contrast = 0.35)),
     )
 
     private const val PREFS = "photobooth_settings"

@@ -7,7 +7,11 @@ import androidx.camera.core.ImageProxy
 import java.io.ByteArrayOutputStream
 
 /** YUV_420_888 to JPEG. Not thread-safe: it reuses its buffers. */
-class MjpegEncoder(private val quality: Int = 70) {
+class MjpegEncoder(private val quality: Int = QUALITY) {
+    companion object {
+        const val QUALITY = 80
+    }
+
     private var nv21 = ByteArray(0)
     private val out = ByteArrayOutputStream(256 * 1024)
 

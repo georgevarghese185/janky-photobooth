@@ -33,11 +33,35 @@ function setSplit(on) {
   live.hidden = true;
 }
 
+/** Fills the space around the preview with a soft glow of its colours. */
+function drawAmbient() {
+  if (split || (screen !== 'booth' && screen !== 'welcome') || document.hidden || !live.naturalWidth) return;
+  const canvas = $('ambient');
+  canvas.getContext('2d').drawImage(live, 0, 0, canvas.width, canvas.height);
+}
+
 const toLogin = () => location.replace('/login?next=/');
 
 function showBanner(text) {
   $('banner').textContent = text || '';
   $('banner').hidden = !text;
+}
+
+let build = null;
+let kiosk = null;
+let misses = 0;
+
+const onOpenScreen = () => screen === 'loading' || screen === 'welcome' || screen === 'booth' && !viewedId;
+
+/** A calm full screen while the camera is away. Never over a QR code or a photo that still works. */
+function showAway(text) {
+  const show = !!text && onOpenScreen() && phase === 'idle';
+  if (show) $('awayText').textContent = text;
+  $('away').hidden = !show;
+}
+
+function showHeadline(text) {
+  for (const h of document.querySelectorAll('#welcome h1, #slides h1')) if (h.textContent !== text) h.textContent = text;
 }
 
 async function poll() {
@@ -65,9 +89,21 @@ async function poll() {
     if (split && viewedId) shareGallery(viewedId); // keeps it up there while this stays open
     showFilters(s.filters, s.filter);
     showMirrored(st.mirrored);
+    if (s.headline) showHeadline(s.headline);
+    // the phone's app was updated: get its new pages
+    if (build && s.build !== build && phase === 'idle') return location.reload();
+    build = s.build;
     showFrame(s.frame, st.width, st.height);
-    showBanner(!s.cameraInForeground ? 'Open the Photobooth app on the phone' : st.unavailableReason);
+    misses = 0;
+    showAway(s.cameraInForeground ? '' : 'Host: open the booth app on the camera phone.');
+    if (s.kiosk !== kiosk) { // the tablet app pins itself; elsewhere nothing happens
+      kiosk = s.kiosk;
+      window.BoothApp?.setKiosk?.(!!kiosk);
+    }
+    showBanner(st.unavailableReason || (screen === 'welcome' && s.driveConnected === false
+        ? 'Google Drive isn’t connected. Open Booth setup on the phone.' : ''));
 
+    $('host').classList.toggle('alert', boothParts(s, true).some(p => !p.ok));
     $('capture').classList.toggle('unavailable', !s.cameraInForeground);
     // another tablet may be the one capturing
     if (phase === 'idle') $('hold').hidden = !s.capturing;
@@ -78,7 +114,11 @@ async function poll() {
       upload.state === 'retrying' ? 'Connection trouble, still trying…' :
       'Your QR code will appear automatically once all photos finish uploading';
   } catch (e) {
-    showBanner('Phone unreachable, retrying…');
+    // one missed answer is only a Wi-Fi hiccup, so guests don't hear about it
+    if (++misses >= 2) {
+      showAway('The camera is reconnecting. This usually takes a few seconds.');
+      if (!onOpenScreen()) showBanner('Reconnecting…');
+    }
   }
   setTimeout(poll, 2000);
 }
@@ -86,6 +126,31 @@ async function poll() {
 // ---- filters ----
 
 let filterList = '';
+
+/** A little drawn face for each filter, so the picker works without reading. */
+function filterFace(id) {
+  const looks = {
+    none: {}, hat: {}, disguise: {nose: 4.5}, bighead: {head: 1.32}, bigmouth: {mouth: 2.1, y: -3},
+    bugeyes: {eyes: 2.3}, tinyface: {face: 0.5}, dreamy: {bg: '#f3a6c8'}, film: {bg: '#b98a5a'}, bw: {bg: '#8c8c8c'},
+  };
+  const l = {bg: '#4ddcc6', head: 1, face: 1, eyes: 1, mouth: 1, nose: 0, y: 0, ...looks[id]};
+  const skin = id === 'bw' ? '#dcdcdc' : id === 'film' ? '#eac08c' : '#ffcf9f';
+  const hair = id === 'bw' ? '#4a4a4a' : '#6b3f2a';
+  const at = (x, y, k, inner) => `<g transform="translate(${x} ${y}) scale(${k})">${inner}</g>`;
+  const eye = '<circle r="3.600" fill="#fff"/><circle r="1.900" fill="#2b1a14"/>';
+  const face = at(-7, -2 + l.y, l.eyes, eye) + at(7, -2 + l.y, l.eyes, eye) +
+    (l.nose ? `<circle cy="4" r="${l.nose}" fill="#f0a070"/>` : '') +
+    at(0, 9 + l.y / 2, l.mouth, '<path d="M-6 -1h12a6 6 0 0 1-12 0Z" fill="#8c1f2f"/><path d="M-5 -1h10v1.600h-10Z" fill="#fff"/>');
+  const extra = {
+    hat: '<path d="M0 -36L11 -14Q0 -9 -11 -14Z" fill="#f16345"/><path d="M-6.500 -23L7.500 -21L9 -17.500L-8.500 -19Z" fill="#ffd166"/><circle cy="-36" r="4" fill="#fff"/>',
+    disguise: '<g fill="none" stroke="#1c1513" stroke-width="2.400"><circle cx="-7" cy="-2" r="6"/><circle cx="7" cy="-2" r="6"/><path d="M-1 -2h2M-13 -2h-4M13 -2h4"/></g>' +
+      '<path d="M0 9C-4 5 -10 7 -13 12C-8 14 -3 13 0 10.500C3 13 8 14 13 12C10 7 4 5 0 9Z" fill="#1c1513"/>',
+    dreamy: '<g fill="#fff"><path d="M-22 -18l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500Z"/><path d="M22 10l1.200 3 3 1.200-3 1.200-1.200 3-1.200-3-3-1.200 3-1.200Z"/></g>',
+  }[id] || '';
+  return '<svg viewBox="-32 -32 64 64" aria-hidden="true"><rect x="-32" y="-32" width="64" height="64" fill="' + l.bg + '"/>' +
+    '<path d="M-24 34Q-22 21 0 21Q22 21 24 34Z" fill="#fff" opacity=".85"/>' +
+    at(0, id === 'hat' ? 6 : 0, l.head, `<circle r="19" cy="-2" fill="${hair}"/><ellipse rx="16" ry="18" cy="2" fill="${skin}"/>` + at(0, 2, l.face, face) + extra) + '</svg>';
+}
 let filterId = null;
 
 /** The phone owns the choice, so every screen shows what it reports. */
@@ -106,7 +171,8 @@ function showFilters(list, current) {
     filterList = key;
     box.replaceChildren(...list.map(f => {
       const b = document.createElement('button');
-      b.textContent = f.name;
+      b.innerHTML = filterFace(f.id) + '<span></span>';
+      b.lastChild.textContent = f.name;
       b.dataset.id = f.id;
       b.setAttribute('role', 'radio');
       b.onclick = () => setFilter(f.id);
@@ -270,13 +336,13 @@ async function shoot() {
   setPhase('capturing');
   $('hold').hidden = false;
   const before = photos.length; // taken before sending: the status poll can add the photo first
-  let snapshot = null;
   let taken = false;
+  let saved = null;
   const onTaken = () => {
     if (taken) return;
     taken = true;
     $('hold').hidden = true;
-    snapshot = snapPreview();
+    showLook(snapPreview());
     beep(1320, 300);
     const flash = $('flash');
     flash.classList.remove('on');
@@ -295,15 +361,16 @@ async function shoot() {
     if (await request) {
       onTaken(); // in case the answer beat the check
       await refreshSession();
-      if (snapshot && photos.length > before) flyToStack(snapshot);
+      saved = photos.length > before && photos[photos.length - 1].id;
     }
   } finally {
     $('hold').hidden = true;
     setPhase('idle');
+    finishLook(saved);
   }
 }
 
-/** A still of the preview as it is now, for the shrink-to-Review animation. Null if it can't be had. */
+/** A still of the preview as it is now. Null if it can't be had. */
 function snapPreview() {
   const live = $('live');
   if (!live.naturalWidth) return null;
@@ -320,26 +387,81 @@ function snapPreview() {
   }
 }
 
-/** Shrinks the just-taken picture from the preview down onto the Review button. */
-function flyToStack(canvas) {
-  const target = document.querySelector('#latest .thumb:last-child') || $('stack');
-  const from = $('frame').getBoundingClientRect();
-  const to = target.getBoundingClientRect();
-  if (!to.width || !from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const style = {
-    position: 'fixed', zIndex: 6, pointerEvents: 'none', objectFit: 'cover', margin: 0,
-    left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px',
-    borderRadius: '24px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+// ---- a look at the photo just taken ----
+
+const LOOK_MS = 2000; // from the flash, at least
+const REAL_LOOK_MS = 1100; // of which the real photo, at least
+const REAL_WAIT_MS = 1500; // a slow Wi-Fi doesn't hold the still up for longer
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let look = null;
+
+/**
+ * Lays the picture over the preview like a print. It starts as a still of the preview, so it's there
+ * with the flash, and becomes the real photo once that's saved. Nothing waits for it: the buttons
+ * work meanwhile, and any tap puts it away.
+ */
+function showLook(still) {
+  endLook(false);
+  const box = $('frame').getBoundingClientRect();
+  if (!still || !box.width) return;
+  const card = document.createElement('div');
+  card.id = 'look';
+  Object.assign(card.style, {left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px'});
+  card.append(still);
+  if (!$('overlay').hidden) {
+    const overlay = $('overlay').cloneNode();
+    overlay.removeAttribute('id');
+    card.append(overlay);
+  }
+  document.body.append(card);
+  document.body.classList.add('looking');
+  look = {card, since: Date.now()};
+}
+
+/** Swaps in the saved photo, then puts it away in Review. Without an id it wasn't saved. */
+async function finishLook(id) {
+  const mine = look;
+  if (!mine) return;
+  if (!id) return endLook(false);
+  mine.thumb = [...$('latest').children].find(t => t.dataset.id === id);
+  if (mine.thumb) mine.thumb.style.visibility = 'hidden'; // until the print lands there
+  const photo = new Image();
+  photo.src = photoUrl(id); // Review shows this one too, so it's already loaded there
+  photo.style.transform = live.style.transform; // the same way round as the still
+  const real = photo.decode().then(() => {
+    if (look !== mine) return;
+    mine.card.append(photo);
+    mine.real = Date.now();
+  }).catch(() => {});
+  await Promise.race([real, new Promise(resolve => setTimeout(resolve, REAL_WAIT_MS))]);
+  if (look !== mine) return;
+  const until = Math.max(mine.since + LOOK_MS, (mine.real || 0) + REAL_LOOK_MS);
+  mine.timer = setTimeout(() => endLook(true), until - Date.now());
+}
+
+/** Puts the print away: into Review if it's there, or just gone. */
+function endLook(animate) {
+  const mine = look;
+  if (!mine) return;
+  look = null;
+  clearTimeout(mine.timer);
+  document.body.classList.remove('looking');
+  const {card, thumb} = mine;
+  const done = () => {
+    card.remove();
+    if (thumb) thumb.style.visibility = '';
   };
-  Object.assign(canvas.style, style);
-  document.body.appendChild(canvas);
-  target.style.visibility = 'hidden';
-  const done = () => { canvas.remove(); target.style.visibility = ''; };
-  canvas.animate([
-    {left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', borderRadius: '24px', opacity: 1, offset: 0},
-    {opacity: 1, offset: 0.85},
-    {left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: '8px', opacity: 0.9, offset: 1},
-  ], {duration: 650, delay: 150, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'both'}).onfinish = done;
+  if (!animate || calm.matches) return done();
+  const from = card.getBoundingClientRect(); // it may still be settling
+  const to = thumb?.isConnected && thumb.getBoundingClientRect();
+  const at = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
+  card.style.animation = 'none';
+  card.style.pointerEvents = 'none';
+  (to && to.width
+    ? card.animate([{...at(from), borderRadius: '14px'}, {...at(to), borderRadius: '8px', boxShadow: '0 0 0 0 #fffdf8'}],
+      {duration: 380, easing: 'cubic-bezier(0.4, 0, 0.15, 1)', fill: 'both'})
+    : card.animate([{...at(from), opacity: 1}, {...at(from), opacity: 0}], {duration: 180, fill: 'both'})
+  ).onfinish = done;
 }
 
 // ---- session: which screen, and the photos on it ----
@@ -371,11 +493,35 @@ async function refreshSession() {
   drawSession(data);
 }
 
+/**
+ * Brings the new screen in with a short, light movement. Its buttons work from the first moment.
+ * Between the welcome and camera screens the preview itself glides to its new place.
+ */
+function enterScreen(box) {
+  if (calm.matches || document.hidden) return;
+  const timing = {duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)'};
+  const rise = {opacity: 0, translate: '0 14px'};
+  const panel = {welcome: $('welcome'), booth: $('dock'), ending: $('ending'), shared: $('shared')}[screen];
+  panel?.animate([rise, {}], timing);
+  const frame = $('frame');
+  const now = frame.getBoundingClientRect();
+  if (!now.width) return;
+  if (!box.width) frame.animate([{opacity: 0}, {}], timing);
+  else {
+    const move = 'translate(' + (box.left - now.left) + 'px, ' + (box.top - now.top) + 'px) scale(' + box.width / now.width + ')';
+    frame.animate([{transform: move, transformOrigin: '0 0'}, {transform: 'none', transformOrigin: '0 0'}], timing);
+  }
+}
+
 function setScreen(next) {
   if (next === screen) return;
+  const previous = screen;
+  const box = $('frame').getBoundingClientRect();
   screen = next;
   document.body.dataset.screen = next;
+  if (previous !== 'loading') enterScreen(box);
   if (next !== 'booth') {
+    endLook(false);
     closeViewer();
     // another tablet may have ended the session
     if (phase === 'countdown') {
@@ -397,6 +543,10 @@ function pickScreen(data) {
 
 function start() {
   if (!sessionId) return;
+  if (sessionStorage.getItem('pb.fullscreen') && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  sessionStorage.removeItem('pb.fullscreen');
   sessionStorage.setItem('pb.started', sessionId);
   setScreen('booth');
 }
@@ -461,7 +611,14 @@ function syncThumbs(container, list, tag, onclick) {
   });
 }
 
+/** Lights the review, upload and QR screens with a blurred copy of a photo. */
+function setGlow(id) {
+  const glow = id ? 'url("' + photoUrl(id) + '/thumb")' : 'none';
+  if (document.body.style.getPropertyValue('--glow') !== glow) document.body.style.setProperty('--glow', glow);
+}
+
 function drawStack() {
+  if (!viewedId) setGlow(photos.length ? photos[photos.length - 1].id : null);
   const any = photos.length > 0;
   $('stack').hidden = !any;
   $('count').textContent = plural(photos.length);
@@ -490,6 +647,7 @@ function showPhoto(id) {
   if (changed) {
     resetZoom();
     $('full').src = photoUrl(id);
+    setGlow(id);
   }
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
@@ -700,9 +858,14 @@ async function startOver() {
   for (const p of photos) {
     if (!await send('DELETE', photoUrl(p.id), 'Could not delete the photos')) { refreshSession(); return; }
   }
-  sessionStorage.removeItem('pb.started');
-  await refreshSession();
-  setScreen('welcome');
+  // Back to a clean slate: only the login (a cookie) and the admin's settings on the phone stay.
+  const original = $('filters').querySelector('button')?.dataset.id;
+  if (original && filterId !== original) await send('POST', '/api/filter/' + original, 'Could not reset the filter');
+  const fullscreen = !!document.fullscreenElement;
+  sessionStorage.clear();
+  localStorage.clear();
+  if (fullscreen) sessionStorage.setItem('pb.fullscreen', '1'); // the reload drops it; the next Start tap restores it
+  location.reload();
 }
 
 async function deleteViewed() {
@@ -735,6 +898,17 @@ function drawShared(data) {
   $('sharedCount').textContent = !all ? done + ' of ' + total + ' photos uploaded'
     : total === 1 ? 'Your photo is uploaded' : 'All ' + total + ' photos uploaded';
   $('sharedCount').classList.toggle('partial', !all);
+  syncThumbs($('prints'), photos.slice(-4), 'span');
+  const pickup = data.share?.mode === 'pickup';
+  $('shareInstruction').textContent = pickup
+    ? 'Scan with your camera and tap Save.'
+    : 'Scan with your camera to open your Google Drive folder.';
+  $('iphoneHelp').hidden = !pickup;
+  const action = done === 1 ? 'Save Image' : done <= 6 ? 'Save ' + done + ' Images' : 'Save Images';
+  $('iphoneHelp').textContent = 'On iPhone, choose “' + action + '” in the menu.';
+  $('shareDetail').textContent = !all ? 'Ask the host for any missing photos.'
+    : pickup ? 'Everyone can scan. Link expires ' + new Date(data.share.expiresAt).toLocaleString() + '.'
+    : 'Everyone in your group can scan this code.';
   if (shownShareId !== data.id) {
     shownShareId = data.id;
     $('shareQr').src = '/api/session/share-qr.svg?s=' + encodeURIComponent(data.id);
@@ -758,7 +932,118 @@ async function leave() {
   if (await send('POST', '/api/session/leave', 'Could not go back')) refreshSession();
 }
 
+// ---- slideshow: past photos on the welcome screen while nobody's there ----
+
+const SLIDES_AFTER_MS = 20000;
+const PRINT_EVERY_MS = 5500;
+const QR_GONE_MS = 2 * 60 * 1000; // a group that walked away from its QR code
+const PILE = 4;
+let touchedAt = Date.now();
+let slideTimer;
+let slideRun = 0; // bumped to stop the one that's playing
+let slidesTriedAt = 0;
+let playNow = location.hash === '#play'; // from the gallery's button
+if (playNow) history.replaceState(null, '', '/');
+
+function checkIdle() {
+  const idle = Date.now() - touchedAt;
+  if (document.hidden || !$('dialog').hidden) return;
+  if (playNow && screen !== 'loading' && split !== null) {
+    playNow = false;
+    if (screen === 'welcome' && !split) return void playSlides(true);
+    toast('Finish this session first, then play the slideshow');
+  }
+  if (screen === 'shared' && idle > QR_GONE_MS) {
+    touchedAt = Date.now();
+    again();
+  } else if (screen === 'welcome' && !split && $('slides').hidden && idle > SLIDES_AFTER_MS && Date.now() - slidesTriedAt > 15000) {
+    slidesTriedAt = Date.now();
+    playSlides();
+  } else if (!$('slides').hidden && (screen !== 'welcome' || split)) {
+    stopSlides(); // another tablet started a session
+  }
+}
+
+const shuffled = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+
+/** [asked] by hand, so say so if there's nothing to play. */
+async function playSlides(asked) {
+  const run = ++slideRun;
+  let queue = [];
+  let shownAny = false;
+  const next = async () => {
+    if (run !== slideRun) return;
+    try {
+      if (!queue.length) {
+        const r = await fetch('/api/slideshow', {cache: 'no-store'});
+        queue = r.ok ? shuffled((await r.json()).photos) : [];
+        if (!queue.length) { // none yet, or turned off
+          if (asked) toast('No photos to play yet, or the slideshow is off');
+          return stopSlides(run);
+        }
+      }
+      const img = new Image();
+      img.alt = '';
+      const photo = await fetch('/api/slideshow/' + queue.pop(), {cache: 'no-store'});
+      if (!photo.ok) throw new Error(photo.status);
+      img.src = URL.createObjectURL(await photo.blob());
+      await img.decode();
+      if (run !== slideRun) return URL.revokeObjectURL(img.src);
+      if (!shownAny) {
+        shownAny = true;
+        $('slides').hidden = false;
+        // the camera's stream isn't needed now, which lets the phone cool down
+        live.removeAttribute('src');
+        live.hidden = true;
+        seenSelf = false;
+      }
+      dropPrint(img);
+    } catch (e) { /* that one is gone, or a Wi-Fi blip: go on with the next */ }
+    if (run === slideRun) slideTimer = setTimeout(next, PRINT_EVERY_MS);
+  };
+  next();
+}
+
+/** Lands a photo on the pile, like a print put down on a table. */
+function dropPrint(img) {
+  const pile = $('pile');
+  const print = document.createElement('div');
+  print.className = 'print';
+  print.style.setProperty('--turn', (Math.random() * 10 - 5).toFixed(1) + 'deg');
+  print.style.setProperty('--x', (Math.random() * 8 - 4).toFixed(1) + '%');
+  print.style.setProperty('--y', (Math.random() * 6 - 3).toFixed(1) + '%');
+  print.append(img);
+  pile.append(print);
+  $('slideBack').src = img.src;
+  while (pile.children.length > PILE) removePrint(pile.firstChild);
+}
+
+function removePrint(print) {
+  URL.revokeObjectURL(print.firstChild.src);
+  print.remove();
+}
+
+function stopSlides(run) {
+  if (run && run !== slideRun) return;
+  slideRun++;
+  clearTimeout(slideTimer);
+  if ($('slides').hidden) return;
+  $('slides').hidden = true;
+  $('slideBack').removeAttribute('src');
+  [...$('pile').children].forEach(removePrint);
+  if (!split) connect();
+}
+
 // ---- wiring ----
+
+addEventListener('pointerdown', () => { touchedAt = Date.now(); endLook(true); }, true);
+setInterval(checkIdle, 1000);
+$('slides').onclick = () => stopSlides();
+$('play').onclick = () => playSlides(true);
+if (window.BoothApp?.unlock) {
+  // the tablet app asks for a fingerprint instead of the password
+  $('host').onclick = e => { e.preventDefault(); window.BoothApp.unlock(); };
+}
 
 timerButtons.forEach(b => { b.onclick = () => setTimer(Number(b.dataset.s)); });
 const saved = localStorage.getItem('pb.timer');
@@ -790,5 +1075,6 @@ $('take').onclick = connect;
 $('fullscreen').onclick = () => document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $('fullscreen').hidden = !!document.fullscreenElement; };
 
+setInterval(drawAmbient, 500);
 refreshSession();
 poll();

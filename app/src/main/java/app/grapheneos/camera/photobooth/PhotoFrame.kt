@@ -141,7 +141,9 @@ object PhotoFrame {
         }
         val temp = File.createTempFile("framed", ".jpg", context.cacheDir)
         try {
-            if (filter != null) result = FilterRender.render(result, filter) // under the frame
+            // under the frame
+            if (filter?.prop != null) FaceProps.apply(result, filter.prop)
+            else if (filter != null) result = FilterRender.render(result, filter)
             if (frameFile != null) {
                 val frame = ImageDecoder.decodeBitmap(ImageDecoder.createSource(frameFile)) { decoder, _, _ ->
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

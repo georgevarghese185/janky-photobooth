@@ -22,6 +22,7 @@
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5.500"/><circle cx="15" cy="10" r="5.500"/><circle cx="12" cy="15" r="5.500"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6ZM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.500-5.400M7.500 3v4h4"/></symbol>
 </svg>
 
@@ -30,17 +31,18 @@
 </header>
 
 <main id="camera">
+  <canvas id="ambient" width="32" height="24" aria-hidden="true"></canvas>
   <div id="stage">
     <div id="frame"><img id="live" alt="Live camera preview"><img id="overlay" alt="" hidden></div>
   </div>
 
   <section id="welcome" class="card">
-    <h1>Ready to make memories?</h1>
+    <h1>&nbsp;</h1>
+    <p>Grab your friends, take as many as you like, and leave with every photo on your phone.</p>
     <ol>
-      <li><span class="dot coral"><svg class="icon"><use href="#i-play"/></svg></span>Start your session</li>
-      <li><span class="dot mint"><svg class="icon"><use href="#i-camera"/></svg></span>Take some pictures</li>
-      <li><span class="dot"><svg class="icon"><use href="#i-qr"/></svg></span>Review and download to get your QR code</li>
-      <li><span class="dot"><svg class="icon"><use href="#i-download"/></svg></span>Scan the code to download all your photos</li>
+      <li><span class="dot coral">1</span>Take some pictures</li>
+      <li><span class="dot mint">2</span>Keep the ones you love</li>
+      <li><span class="dot">3</span>Scan the code to save them</li>
     </ol>
     <button id="start" class="pill primary big"><svg class="icon"><use href="#i-camera"/></svg>Start session</button>
   </section>
@@ -54,7 +56,7 @@
     </div>
     <button id="filterBtn" aria-haspopup="true" aria-expanded="false"><svg class="icon"><use href="#i-filter"/></svg><span class="label">Filters</span><b id="filterName">Original</b></button>
     </div>
-    <button id="capture" aria-label="Take photo"><svg class="icon"><use href="#i-camera"/></svg></button>
+    <div id="shutter"><button id="capture" aria-label="Take photo"><svg class="icon"><use href="#i-camera"/></svg></button><span aria-hidden="true">Tap to take a photo</span></div>
     <div id="actions">
       <button id="startOver" class="pill"><svg class="icon"><use href="#i-restart"/></svg>Start over</button>
       <button id="stack" hidden>
@@ -88,16 +90,30 @@
     </figure>
     <div>
       <h1>Your photos are ready!</h1>
+      <div id="prints" aria-hidden="true"></div>
       <div class="tip">
         <span class="dot coral"><svg class="icon"><use href="#i-camera"/></svg></span>
-        <p><b>Take a photo of this QR code so you don't lose your link!</b><br>
-          <small>(Pictures will be deleted in a few days)</small></p>
+        <p><b id="shareInstruction">Scan this code with your phone’s camera.</b><br>
+          <span id="iphoneHelp" hidden></span>
+          <small id="shareDetail">Open the link to get your photos.</small></p>
       </div>
-      <p id="splitNote">The QR code is on the big screen. Guests can photograph it from there.</p>
+      <p id="splitNote">Scan the QR code on the big screen with your phone’s camera.</p>
       <button id="again" class="pill primary"><svg class="icon"><use href="#i-restart"/></svg><span id="againLabel">Start new session</span></button>
     </div>
   </section>
 </main>
+
+<div id="slides" hidden>
+  <img id="slideBack" alt="">
+  <div id="pile"></div>
+  <div class="words">
+    <h1>&nbsp;</h1>
+    <span class="pill primary big"><svg class="icon"><use href="#i-camera"/></svg>Tap to start</span>
+  </div>
+</div>
+
+<button id="play" aria-label="Play the slideshow"><svg class="icon"><use href="#i-play"/></svg></button>
+<a id="host" href="/photos" aria-label="All photos, for the host"><svg class="icon"><use href="#i-lock"/></svg></a>
 
 <div id="viewer" class="scrim" hidden>
   <div class="modal" role="dialog" aria-labelledby="viewerTitle">
@@ -121,7 +137,7 @@
     <div class="foot">
       <button id="delete" class="pill danger"><svg class="icon"><use href="#i-trash"/></svg>Delete photo</button>
       <button id="more" class="pill"><svg class="icon"><use href="#i-camera"/></svg>Take more</button>
-      <button id="end" class="pill primary"><svg class="icon"><use href="#i-download"/></svg>Download pictures</button>
+      <button id="end" class="pill primary"><svg class="icon"><use href="#i-qr"/></svg>Done, get our photos</button>
     </div>
   </div>
 </div>
@@ -137,6 +153,11 @@
   </div>
 </div>
 
+<div id="away" role="status" hidden>
+  <svg class="icon spin"><use href="#i-spin"/></svg>
+  <h1>We’ll be right back</h1>
+  <p id="awayText"></p>
+</div>
 <div id="banner" role="alert" hidden></div>
 <div id="taken" class="modal small floating" hidden>
   <p>Another screen is showing the preview</p>
@@ -148,6 +169,7 @@
 <div id="toast" role="alert" hidden></div>
 <div id="flash"></div>
 <script src="/frame.js"></script>
+<script src="/health.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

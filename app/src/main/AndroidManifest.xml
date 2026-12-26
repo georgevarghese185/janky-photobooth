@@ -230,6 +230,20 @@
                 android:value="Local-network HTTP server that lets a tablet on the same Wi-Fi control the camera as a photobooth"/>
         </service>
 
+
+        <!--
+          MediaPipe (face props) reports usage statistics to Google through this library. Without
+          its backend nothing is sent. Check this again after updating MediaPipe: logcat must not
+          show CctTransportBackend.
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
     </application>
 
 </manifest>

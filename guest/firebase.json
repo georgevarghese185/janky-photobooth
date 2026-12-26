@@ -1,0 +1,11 @@
+{
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs24",
+    "predeploy": ["node \"$RESOURCE_DIR/stage.js\""],
+    "ignore": [
+      "node_modules", ".git", ".env*", ".secret*", ".*", "*.log", "*.key",
+      "*.pem", "*credentials*.json", "stage.js", "test"
+    ]
+  }
+}

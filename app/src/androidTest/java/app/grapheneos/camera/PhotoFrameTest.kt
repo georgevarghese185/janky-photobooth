@@ -79,7 +79,7 @@ class PhotoFrameTest {
         }
 
         val framed = PhotoFrame.apply(
-            context, Uri.fromFile(photo), PhotoFrame.current(context)!!, "PhotoFrameTest.jpg"
+            context, Uri.fromFile(photo), PhotoFrame.current(context)!!, filter = null, displayName = "PhotoFrameTest.jpg"
         )
         try {
             val result = target.contentResolver.openInputStream(framed)!!.use {
@@ -105,7 +105,7 @@ class PhotoFrameTest {
 
         val start = System.currentTimeMillis()
         val framed = PhotoFrame.apply(
-            context, Uri.fromFile(photo), PhotoFrame.current(context)!!, "PhotoFrameTest.jpg"
+            context, Uri.fromFile(photo), PhotoFrame.current(context)!!, filter = null, displayName = "PhotoFrameTest.jpg"
         )
         Log.i("PhotoFrameTest", "12 MP took ${System.currentTimeMillis() - start} ms")
         target.contentResolver.delete(framed, null, null)

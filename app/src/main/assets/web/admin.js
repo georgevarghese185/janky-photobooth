@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const toLogin = () => location.replace('/login?next=/admin');
+const toLogin = () => { if (!leaving) location.replace('/login?next=/admin'); };
 
 /** Returns the response, or null after showing why there is none. */
 async function call(method, url, data) {
@@ -26,10 +26,17 @@ async function call(method, url, data) {
   return null;
 }
 
-function cell(row, content) {
-  const td = document.createElement('td');
-  td.append(content); // strings become text nodes: the label is whatever a client sent
-  row.appendChild(td);
+/** A name people recognise, from what the browser says about itself. */
+function deviceName(label) {
+  if (/iPhone/.test(label)) return 'iPhone';
+  if (/iPad/.test(label)) return 'iPad';
+  const android = label.match(/Android [^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/);
+  if (android && android[1] !== 'K') return android[1].startsWith('SM-X') ? 'Samsung tablet' : android[1];
+  if (/Android/.test(label)) return 'Android device';
+  if (/Macintosh/.test(label)) return 'Mac';
+  if (/Windows/.test(label)) return 'Windows computer';
+  if (/X11/.test(label)) return 'Web browser';
+  return (label.match(/\(([^)]*)\)/) || [])[1] || 'Unknown device';
 }
 
 async function refresh() {
@@ -37,26 +44,25 @@ async function refresh() {
   if (!r) return;
   const data = await r.json();
   $('fingerprint').textContent = data.certFingerprint;
-  const rows = data.tokens.map(t => {
-    const row = document.createElement('tr');
-    cell(row, t.role === 'admin' ? 'admin' : 'tablet');
-    // "Mozilla/5.0 (Linux; Android 10; K) …" → "Linux; Android 10; K"
-    const platform = t.label.match(/\(([^)]*)\)/);
-    cell(row, (platform ? platform[1] : t.label || 'unknown') + (t.current ? ' (you)' : ''));
-    row.lastChild.title = t.label;
-    cell(row, new Date(t.createdAt).toLocaleString());
-    cell(row, new Date(t.lastSeen).toLocaleString());
-    if (t.current) {
-      cell(row, '');
-    } else {
+  $('devices').replaceChildren(...data.tokens.map(t => {
+    const row = document.createElement('li');
+    const name = document.createElement('b');
+    name.textContent = deviceName(t.label) + (t.current ? ' (you)' : '');
+    const seen = document.createElement('small');
+    seen.textContent = (t.role === 'admin' ? 'Host' : 'Booth screen') + ' · ' +
+      new Date(t.lastSeen).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'});
+    const text = document.createElement('span');
+    text.append(name, seen);
+    row.append(text);
+    if (!t.current) {
       const button = document.createElement('button');
-      button.textContent = 'Revoke';
+      button.textContent = 'Sign out';
       button.onclick = () => revoke('/api/admin/tokens/' + t.id);
-      cell(row, button);
+      row.append(button);
     }
     return row;
-  });
-  $('devices').replaceChildren(...rows);
+  }));
+  $('devicesSummary').textContent = data.tokens.length;
 }
 
 async function revoke(url) {
@@ -100,6 +106,9 @@ function showDrive(d) {
   $('driveForm').hidden = d.state !== 'disconnected';
   $('drivePending').hidden = d.state !== 'pending';
   $('driveConnected').hidden = d.state !== 'connected';
+  $('driveSummary').textContent = d.state === 'connected' ? 'Connected' : d.state === 'pending' ? 'Waiting for your code' : 'Not connected';
+  if (d.state !== 'connected') $('driveCard').open = true;
+  if (!d.hasSecret) $('driveClient').open = true;
   // don't overwrite what's being typed
   if (!$('clientId').value) $('clientId').value = d.clientId;
   $('clientSecret').placeholder = d.hasSecret ? 'Client secret (saved)' : 'Client secret';
@@ -166,6 +175,7 @@ function showFrame(frame) {
   $('framePreview').hidden = !frame;
   if (frame) $('framePreview').src = '/api/overlay/' + frame.name;
   $('removeFrame').hidden = !frame;
+  $('frameSummary').textContent = frame ? 'On' : 'None';
 }
 
 async function loadFrame() {
@@ -199,6 +209,43 @@ $('removeFrame').onclick = async () => {
   if (r) showFrame((await r.json()).frame);
 };
 
+function togglePickup() {
+  const enabled = $('pickupOn').checked;
+  $('pickupFields').hidden = !enabled;
+  $('pickupOrigin').disabled = !enabled;
+  $('pickupOrigin').required = enabled;
+  $('pickupDays').disabled = !enabled;
+  $('driveSharing').hidden = enabled;
+  $('pickupResult').textContent = '';
+}
+
+async function loadPickup() {
+  const r = await call('GET', '/api/admin/pickup');
+  if (!r) return;
+  const settings = await r.json();
+  $('pickupOrigin').value = settings.origin;
+  $('pickupOn').checked = !!settings.origin;
+  $('pickupDays').value = settings.days;
+  $('linksSummary').textContent = settings.origin ? 'Work for ' + settings.days + ' days' : 'Google Drive folder';
+  togglePickup();
+  $('pickupForm').hidden = false;
+}
+
+$('pickupOn').onchange = togglePickup;
+$('pickupForm').oninput = () => { $('pickupResult').textContent = ''; };
+$('pickupForm').onsubmit = async e => {
+  e.preventDefault();
+  $('savePickup').disabled = true;
+  const r = await call('POST', '/api/admin/pickup', {
+    mode: $('pickupOn').checked ? 'pickup' : 'drive',
+    origin: $('pickupOn').checked ? $('pickupOrigin').value.trim() : '',
+    days: Number($('pickupDays').value) || 7,
+  });
+  $('savePickup').disabled = false;
+  if (r) await loadPickup();
+  $('pickupResult').textContent = r ? 'Saved. It applies from the next QR code.' : $('message').textContent;
+};
+
 async function loadFilters() {
   const r = await call('GET', '/api/admin/filters');
   if (r) $('filtersOn').checked = (await r.json()).enabled;
@@ -223,13 +270,105 @@ $('mirrorOn').onchange = async () => {
   else $('mirrorOn').checked = !on;
 };
 
+if (phone) $('logout').textContent = 'Close';
+// the tablet app has no picture picker
+$('framePick').hidden = !!app;
+$('frameElsewhere').hidden = !app;
 $('logout').onclick = async () => {
+  if (phone) return phone.close();
+  if (app) return lock();
   if (await call('POST', '/api/logout')) toLogin();
 };
+$('toPhotos').onclick = () => go('/photos');
+$('now').onclick = () => go('/status.html');
+$('standby').hidden = !(phone && phone.standby);
+$('standby').onclick = () => phone.standby();
+$('toPhone').onclick = () => {
+  $('hostQr').src = '/api/admin/host-qr';
+  $('phoneHelp').hidden = false;
+};
+let hostUrl = '';
+$('phoneSend').onclick = async () => {
+  if (!hostUrl) return;
+  if (app || phone) return (app || phone).shareText(hostUrl);
+  try {
+    if (navigator.share) await navigator.share({url: hostUrl});
+    else {
+      await navigator.clipboard.writeText(hostUrl);
+      $('phoneSend').textContent = 'Copied';
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') prompt('Copy this link', hostUrl);
+  }
+};
+$('phoneClose').onclick = () => { $('phoneHelp').hidden = true; };
 
+// ---- how the booth is doing, and what guests see ----
+
+function check(ok, text) {
+  const li = document.createElement('li');
+  li.className = ok ? 'ok' : 'bad';
+  li.textContent = text;
+  return li;
+}
+
+const dial = healthDial({stroke: 13, gap: 9});
+$('nowRing').append(dial.el);
+
+let loadedHeadline = false;
+async function loadStatus() {
+  let s;
+  try {
+    const r = await fetch('/api/status', {cache: 'no-store'});
+    if (r.status === 401) return toLogin();
+    if (!r.ok) throw new Error(r.status);
+    s = await r.json();
+  } catch (e) {
+    $('now').className = 'card bad';
+    dial.update([{id: 'phone', ok: false}, ...Array(6).fill({ok: null})]);
+    $('nowTitle').textContent = 'The phone isn’t answering';
+    $('checks').replaceChildren(check(false, 'Check that the booth app is open and both are on the same Wi-Fi.'));
+    return;
+  }
+  const parts = boothParts(s, !!app);
+  const bad = parts.filter(p => !p.ok);
+  $('now').className = 'card ' + (bad.length ? 'bad' : 'good');
+  dial.update([{id: 'phone', ok: true}, ...parts]);
+  $('nowMore').textContent = bad.length ? 'Fix now' : 'See status';
+  $('nowTitle').textContent = !bad.length ? 'Everything’s working' : bad.length === 1 ? '1 thing to fix' : bad.length + ' things to fix';
+  $('checks').replaceChildren(...(bad.length ? [check(false, bad.length === 1 ? bad[0].name + ' · ' + bad[0].text : bad.map(p => p.name).join(', '))]
+    : [check(true, 'Phone at ' + s.batteryPercent + '%' + (s.charging ? ', charging' : ''))]));
+  $('stream').textContent = s.stream.bound ? s.stream.width + ' × ' + s.stream.height + ', ' + s.stream.fps + ' per second' : 'off';
+  $('kioskOn').checked = s.kiosk;
+  $('build').textContent = s.build;
+  hostUrl = s.ip ? 'https://' + s.ip + ':' + s.port + '/admin' : '';
+  $('slideshowOn').checked = s.slideshow;
+  if (!loadedHeadline) $('headline').value = s.headline;
+  loadedHeadline = true;
+}
+
+$('headlineForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await call('POST', '/api/admin/headline', {text: $('headline').value});
+  $('headlineResult').textContent = r ? 'Saved. The tablet shows it in a moment.' : $('message').textContent;
+};
+$('headline').oninput = () => { $('headlineResult').textContent = ''; };
+$('kioskOn').onchange = async () => {
+  const on = $('kioskOn').checked;
+  if (!await call('POST', '/api/admin/kiosk/' + (on ? 'on' : 'off'))) $('kioskOn').checked = !on;
+  $('kioskHelp').hidden = !$('kioskOn').checked;
+};
+$('slideshowOn').onchange = async () => {
+  const on = $('slideshowOn').checked;
+  if (!await call('POST', '/api/admin/slideshow/' + (on ? 'on' : 'off'))) $('slideshowOn').checked = !on;
+};
+
+loadStatus();
 refresh();
 drive();
 loadFrame();
+loadPickup();
 loadFilters();
 loadMirror();
+setInterval(loadStatus, 5000);
 setInterval(refresh, 10000);

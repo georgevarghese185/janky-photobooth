@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.net.URLEncoder
 
 class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port) {
@@ -23,6 +24,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         private const val MIME_JS = "text/javascript; charset=utf-8"
         private const val MIME_CSS = "text/css; charset=utf-8"
 
+        private const val SLIDE_SIZE = 1600
         private const val GUEST_COOKIE = "pb_guest"
         private const val ADMIN_COOKIE = "pb_admin"
         private const val GUEST_MAX_AGE_SEC = 400 * 24 * 60 * 60 // Chrome's cap
@@ -69,6 +71,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/login", null, "login.html"),
         script("/login\\.js", null, "login.js"),
         get("/app\\.css", null) { asset("web/app.css", MIME_CSS) },
+        get("/host\\.css", Role.ADMIN) { asset("web/host.css", MIME_CSS) },
+        script("/dial\\.js", Role.ADMIN, "dial.js"),
         // public: the login page uses them too
         get("/fonts/(outfit|inter|jetbrains-mono)\\.woff2", null) { font(it.match.groupValues[1]) },
         post("/api/login", null, ::login),
@@ -76,6 +80,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         page("/|/index\\.html", Role.GUEST, "index.html"),
         script("/app\\.js", Role.GUEST, "app.js"),
         script("/frame\\.js", Role.GUEST, "frame.js"),
+        script("/health\\.js", Role.GUEST, "health.js"),
         page("/view", Role.GUEST, "view.html"),
         script("/view\\.js", Role.GUEST, "view.js"),
         get("/api/view", Role.GUEST) { viewfinderPoll() },
@@ -118,14 +123,43 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         post("/api/session/end", Role.GUEST) { endSession() },
         post("/api/session/next", Role.GUEST) { nextSession() },
         post("/api/session/leave", Role.GUEST) { json(PhotoboothSession.leave()) },
-        get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr() },
+        get("/api/session/share-qr\\.svg", Role.GUEST) { shareQr(it.session.parameters["s"]?.firstOrNull()) },
         get("/api/photos/([^/]+)", Role.GUEST) { photo(it.match.groupValues[1]) },
         get("/api/photos/([^/]+)/thumb", Role.GUEST) { thumbnail(it.match.groupValues[1]) },
         delete("/api/photos/([^/]+)", Role.GUEST) { deletePhoto(it.match.groupValues[1]) },
 
+        page("/photos", Role.ADMIN, "photos.html"),
+        script("/photos\\.js", Role.ADMIN, "photos.js"),
+        get("/api/admin/photos", Role.ADMIN) { allPhotos() },
+        post("/api/admin/slideshow/(on|off|all|picked)", Role.ADMIN) {
+            Slideshow.setMode(it.match.groupValues[1])
+            noContent()
+        },
+        post("/api/admin/slideshow/photos", Role.ADMIN, ::chooseForSlideshow),
+        post("/api/admin/kiosk/(on|off)", Role.ADMIN) {
+            Kiosk.set(it.match.groupValues[1] == "on")
+            noContent()
+        },
+        get("/api/slideshow", Role.GUEST) {
+            json(JSONObject().put("photos", JSONArray(Slideshow.photos().map { p -> p.id })))
+        },
+        get("/api/slideshow/([0-9_]{1,40})", Role.GUEST) { slide(it.match.groupValues[1]) },
+        get("/api/admin/photos/qr/([0-9A-Za-z_-]{1,40})", Role.ADMIN) { groupQr(it.match.groupValues[1]) },
+        get("/api/admin/photos/([0-9_]{1,40})", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::fullImage) },
+        get("/api/admin/photos/([0-9_]{1,40})/thumb", Role.ADMIN) { pastPhoto(it.match.groupValues[1], ::thumbImage) },
         page("/admin", Role.ADMIN, "admin.html"),
         script("/admin\\.js", Role.ADMIN, "admin.js"),
+        script("/hostlock\\.js", Role.ADMIN, "hostlock.js"),
+        post("/api/admin/headline", Role.ADMIN) {
+            Headline.set(it.body?.optString("text").orEmpty())
+            noContent()
+        },
+        get("/api/admin/host-qr", Role.ADMIN) { addressQr("admin") },
+        get("/api/admin/tablet-qr", Role.ADMIN) { addressQr("") },
+        post("/api/admin/uploads/retry", Role.ADMIN) { UploadQueue.retryAll(); noContent() },
         page("/status\\.html", Role.ADMIN, "status.html"),
+        script("/status\\.js", Role.ADMIN, "status.js"),
+        script("/viewer\\.js", Role.ADMIN, "viewer.js"),
         get("/api/admin/tokens", Role.ADMIN) { listTokens(it.auth!!) },
         delete("/api/admin/tokens", Role.ADMIN) { Auth.revokeAll(Role.GUEST); noContent() },
         delete("/api/admin/tokens/([0-9a-f]{16})", Role.ADMIN) {
@@ -133,6 +167,12 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         },
         post("/api/admin/password", Role.ADMIN, ::changePassword),
         post("/api/logout", Role.ADMIN, ::logout),
+        get("/api/admin/pickup", Role.ADMIN) { json(PickupSettings.read(context).json()) },
+        post("/api/admin/pickup", Role.ADMIN, ::configurePickup),
+        get("/api/admin/pickup/recent", Role.ADMIN) {
+            json(JSONObject().put("links", UploadQueue.recentPickups()))
+        },
+
         get("/api/admin/drive", Role.ADMIN) { json(Drive.toJson()) },
         post("/api/admin/drive/connect", Role.ADMIN, ::connectDrive),
         post("/api/admin/drive/cancel", Role.ADMIN) { Drive.cancel(); json(Drive.toJson()) },
@@ -197,7 +237,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         if (required != null && (auth == null || !auth.role.allows(required))) {
             return when {
                 // a guest asking for an admin page is sent to the admin login
-                route.page -> redirectToLogin(if (required == Role.ADMIN) "/admin" else uri)
+                route.page -> redirectToLogin(uri)
                 auth == null -> error(Response.Status.UNAUTHORIZED, "login required")
                 else -> error(Response.Status.FORBIDDEN, "admin login required")
             }
@@ -343,6 +383,27 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return noContent()
     }
 
+    private fun configurePickup(request: Request): Response {
+        val body = request.body
+        val origin = body?.opt("origin") as? String
+            ?: return error(Response.Status.BAD_REQUEST, "Choose a delivery mode")
+        val mode = body.optString("mode")
+        if (!((mode == "drive" && origin.isEmpty()) || (mode == "pickup" && origin.isNotBlank()))) {
+            return error(Response.Status.BAD_REQUEST, "Choose a delivery mode and check the site address")
+        }
+        val settings = try {
+            val normalized = origin.trim().removeSuffix("/")
+            require(mode == "drive" || normalized.isNotEmpty())
+            PickupSettings(normalized, body.optInt("days"))
+        } catch (_: IllegalArgumentException) {
+            return error(Response.Status.BAD_REQUEST, "Enter an HTTPS origin and 1 to 30 days")
+        }
+        if (!settings.store(context)) {
+            return error(Response.Status.INTERNAL_ERROR, "Could not save pickup settings")
+        }
+        return json(settings.json())
+    }
+
     private fun connectDrive(request: Request): Response = drive {
         Drive.connect(
             request.body?.optString("clientId") ?: "",
@@ -460,8 +521,8 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         }
 
     /** Only ever encodes the current session's link, never anything from the request. */
-    private fun shareQr(): Response {
-        val url = PhotoboothSession.shareUrl() ?: return notFound()
+    private fun shareQr(sessionId: String?): Response {
+        val url = PhotoboothSession.shareUrl(sessionId) ?: return notFound()
         return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
             .apply { addHeader("Cache-Control", "no-store") }
     }
@@ -479,22 +540,84 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         override fun getRequestStatus() = 504
     }
 
-    private fun photo(id: String): Response = withPhoto(id) { photo ->
+    private fun photo(id: String): Response = withPhoto(id) { image(fullImage(it)) }
+
+    private fun thumbnail(id: String): Response = withPhoto(id) { image(thumbImage(it)) }
+
+    private fun fullImage(photo: SessionPhoto): Response {
         val (stream, length) = SessionPhotos.open(context, photo)
-        image(
-            if (length >= 0) {
-                newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
-            } else {
-                newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
-            }
-        )
+        return if (length >= 0) {
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", stream, length)
+        } else {
+            newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
+        }
     }
 
-    private fun thumbnail(id: String): Response = withPhoto(id) { photo ->
+    private fun thumbImage(photo: SessionPhoto): Response {
         val jpeg = SessionPhotos.thumbnail(context, photo)
-        image(newFixedLengthResponse(
-            Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong()
-        ))
+        return newFixedLengthResponse(Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong())
+    }
+
+    // ---- the host's gallery: every session, not only the current one ----
+
+    private fun allPhotos(): Response {
+        val current = PhotoboothSession.currentId()
+        val active = PhotoboothSession.isActive()
+        val groups = JSONArray()
+        for (g in SessionHistory.groups()) {
+            val photos = JSONArray()
+            for (p in g.photos) photos.put(
+                JSONObject().put("id", p.id).put("takenAt", p.takenAt).put("inShow", Slideshow.includes(p.id))
+            )
+            val o = JSONObject().put("id", g.id).put("startedAt", g.startedAt).put("photos", photos)
+                .put("current", active && g.id == current)
+            UploadQueue.guestLink(g.id)?.let { (url, expiresAt) -> o.put("url", url).putOpt("expiresAt", expiresAt) }
+            groups.put(o)
+        }
+        return json(JSONObject().put("groups", groups).put("mode", Slideshow.mode))
+    }
+
+    /** Opens a page of the booth on another device: the host's, or the booth itself. */
+    private fun addressQr(path: String): Response {
+        val url = NetworkInfo.serverUrl(listeningPort) ?: return notFound()
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url + path))
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    private fun groupQr(sessionId: String): Response {
+        val url = UploadQueue.guestLink(sessionId)?.first ?: return notFound()
+        return newFixedLengthResponse(Response.Status.OK, "image/svg+xml", QrSvg.of(url))
+            .apply { addHeader("Cache-Control", "no-store") }
+    }
+
+    private fun chooseForSlideshow(request: Request): Response {
+        val ids = request.body?.optJSONArray("ids")
+        val show = request.body?.opt("show") as? Boolean
+        if (ids == null || show == null) return error(Response.Status.BAD_REQUEST, "ids and show are required")
+        val valid = (0 until ids.length()).map { ids.optString(it) }.filter { PhotoboothSession.PHOTO_ID_REGEX.matches(it) }
+        Slideshow.setShown(valid, show)
+        return noContent()
+    }
+
+    /** Guests can only ask for what the slideshow shows anyway. */
+    private fun slide(id: String): Response {
+        if (Slideshow.photos().none { it.id == id }) return notFound()
+        return pastPhoto(id) {
+            val jpeg = SessionPhotos.scaled(context, it, SLIDE_SIZE)
+            newFixedLengthResponse(Response.Status.OK, "image/jpeg", jpeg.inputStream(), jpeg.size.toLong())
+        }
+    }
+
+    /** Not kept by the tablet's browser, since guests use it too. */
+    private fun pastPhoto(id: String, block: (SessionPhoto) -> Response): Response {
+        val photo = SessionHistory.find(id) ?: return notFound()
+        return try {
+            block(photo).apply { addHeader("Cache-Control", "no-store") }
+        } catch (e: IOException) { // deleted from the phone
+            notFound()
+        } catch (e: SecurityException) { // the same, for photos of an earlier install
+            notFound()
+        }
     }
 
     private fun deletePhoto(id: String): Response = withPhoto(id) { photo ->
@@ -586,6 +709,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
     }
 
     private fun status(role: Role): Response {
+        if (role == Role.GUEST) PhotoboothSetup.tabletSeen() // the host's pages ask too
         val bm = context.getSystemService(BatteryManager::class.java)
         val json = JSONObject().apply {
             put("app", "Photobooth")
@@ -611,6 +735,13 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             put("batteryTempC", batteryTempC() ?: JSONObject.NULL)
             put("session", PhotoboothSession.summaryJson())
             put("upload", UploadQueue.statusJson())
+            put("driveConnected", Drive.isConnected())
+            put("tabletConnected", PhotoboothSetup.tabletConnected)
+            put("headline", Headline.text)
+            put("slideshow", Slideshow.enabled)
+            put("kiosk", Kiosk.on)
+            if (role == Role.ADMIN) put("certStart", TlsCert.fingerprint().take(11))
+            put("build", BuildConfig.BOOTH_VERSION)
             put("capturing", RemoteCapture.inFlight)
             put("viewfinder", Viewfinder.present)
             put("frame", frameJson())

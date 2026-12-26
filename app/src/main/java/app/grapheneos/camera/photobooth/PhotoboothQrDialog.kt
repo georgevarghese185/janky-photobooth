@@ -22,7 +22,10 @@ import com.google.zxing.qrcode.QRCodeWriter
 
 object PhotoboothQrDialog {
 
-    fun show(activity: Activity) {
+    fun show(activity: Activity) = prepare(activity) { showCode(activity, it) }
+
+    /** Runs [then] with the booth's address once it's ready. Else says what's missing, or asks for a password. */
+    fun prepare(activity: Activity, then: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 37 &&
             activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -40,10 +43,10 @@ object PhotoboothQrDialog {
             return
         }
         Auth.init(activity.applicationContext)
-        if (!Auth.hasPassword()) {
-            setPassword(activity)
-            return
-        }
+        if (Auth.hasPassword()) then(url) else setPassword(activity) { then(url) }
+    }
+
+    private fun showCode(activity: Activity, url: String) {
         val dm = activity.resources.displayMetrics
         val sizePx = (minOf(dm.widthPixels, dm.heightPixels) * 0.7f).toInt()
         val pad = (16 * dm.density).toInt()
@@ -85,7 +88,7 @@ object PhotoboothQrDialog {
             .show()
     }
 
-    private fun setPassword(activity: Activity) {
+    private fun setPassword(activity: Activity, then: () -> Unit) {
         val pad = (20 * activity.resources.displayMetrics.density).toInt()
         fun field(hintId: Int) = EditText(activity).apply {
             setHint(hintId)
@@ -118,7 +121,7 @@ object PhotoboothQrDialog {
                 else -> {
                     Auth.setPassword(pw)
                     dialog.dismiss()
-                    show(activity)
+                    then()
                 }
             }
         }

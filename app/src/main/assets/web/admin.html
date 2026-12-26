@@ -3,26 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Photobooth: admin</title>
+<title>Photobooth: host</title>
+<meta name="theme-color" content="#161212">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/host.css">
 </head>
-<body class="page">
-<h1>Photobooth: admin</h1>
-<nav>
-  <a href="/">Controller</a>
-  <a href="/status.html">Status page</a>
-  <button id="logout">Log out</button>
-</nav>
+<body class="page home">
+<header class="bar"><h1>Host</h1><button id="logout" class="pill">Lock</button></header>
 <p id="message" class="error" role="alert"></p>
 
-<h2>Google Drive</h2>
+<button id="now" class="card">
+  <span id="nowRing"></span>
+  <span id="nowBody"><b id="nowTitle">Checking the booth…</b><ul id="checks"></ul><small id="nowMore">See status</small></span>
+  <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+</button>
+
+<button id="standby" class="card wide" hidden><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg></span><span class="grow"><b>Start booth mode</b><small>Dims this phone and blocks touches while the camera keeps working</small></span><svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+
+<div class="tiles">
+  <button id="toPhotos" class="card"><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.500 9h.01"/></svg></span><b>All photos</b><small>Share them and pick the slideshow</small></button>
+  <button id="toPhone" class="card"><span class="badge-icon"><svg viewBox="0 0 24 24" class="icon"><path d="M7 3h10v18H7ZM11 18h2"/></svg></span><b>Another phone</b><small>Open this page on your own phone</small></button>
+</div>
+
+<section class="card">
+  <h2>What guests see</h2>
+  <form id="headlineForm">
+    <label for="headline">Welcome message</label>
+    <div class="bar"><input id="headline" maxlength="60" autocomplete="off" required><button>Save</button></div>
+    <p id="headlineResult" role="status"></p>
+  </form>
+  <label class="switch"><span><b>Lock the tablet to the booth</b><small>Guests can’t leave the app, and the screen stays on</small></span><input id="kioskOn" type="checkbox"></label>
+  <p id="kioskHelp" hidden>The tablet now asks to pin the app. Tap <b>Got it</b> or <b>OK</b> there. Turn this off here when you need the tablet back.</p>
+  <label class="switch"><span><b>Slideshow</b><small>Plays past photos when nobody’s using the booth</small></span><input id="slideshowOn" type="checkbox"></label>
+  <label class="switch"><span><b>Filters</b><small>Funny faces and photo looks</small></span><input id="filtersOn" type="checkbox"></label>
+  <label class="switch"><span><b>Mirror the live picture</b><small>Feels natural when posing. Saved photos aren’t flipped</small></span><input id="mirrorOn" type="checkbox"></label>
+</section>
+
+<h2 class="group">Setup</h2>
+<div class="rows">
+<details id="driveCard">
+<summary>Google Drive <small id="driveSummary"></small></summary>
 <div id="drive" hidden>
   <p id="driveError" class="error" role="alert"></p>
 
   <form id="driveForm" hidden>
+    <details id="driveClient">
+    <summary>Google client</summary>
     <p>In the Google Cloud console: enable the Drive API, publish the OAuth app to “Production”, and create a client of type “TVs and Limited Input devices”.</p>
     <input id="clientId" autocomplete="off" spellcheck="false" placeholder="Client ID" aria-label="Client ID" required>
     <input id="clientSecret" type="password" autocomplete="off" placeholder="Client secret" aria-label="Client secret">
+    </details>
     <button id="connect">Connect Google Drive</button>
   </form>
 
@@ -39,31 +69,38 @@
     <p><button id="checkFolder">Check folder</button> <button id="disconnect">Disconnect</button></p>
   </div>
 </div>
-
-<h2>Photo frame</h2>
-<p>Optional. A PNG or WebP with transparent areas, placed on top of every photo. The whole frame always shows: the photo is cropped to the frame’s shape, so match it to how the phone is mounted. Use an image about as large as the camera’s photos. A change applies from the next session.</p>
+</details>
+<details>
+<summary>Guest links <small id="linksSummary"></small></summary>
+<form id="pickupForm" hidden>
+  <p>What guests get when they scan their QR code. Links you already gave out don’t change.</p>
+  <p><label><input id="pickupOn" type="checkbox"> Private guest page (recommended)</label></p>
+  <div id="pickupFields" hidden>
+    <p><label>Guest site address <input id="pickupOrigin" type="url" autocomplete="off" spellcheck="false" placeholder="https://photos.example.com"></label></p>
+    <p><label>Links work for this many days <input id="pickupDays" type="number" min="1" max="30" value="7" required></label></p>
+  </div>
+  <p id="driveSharing">Anyone with the QR link can view the session folder on Google Drive.</p>
+  <button id="savePickup">Save</button>
+  <p id="pickupResult" role="status"></p>
+</form>
+</details>
+<details>
+<summary>Photo frame <small id="frameSummary"></small></summary>
+<p>Optional: a picture with see-through areas, placed on top of every photo. PNG or WebP, about as large as the camera’s photos. Photos are cropped to its shape. It starts with the next group.</p>
 <p id="frameInfo"></p>
 <p><img id="framePreview" alt="Current frame" hidden></p>
-<p><label>Upload a frame <input id="frameFile" type="file" accept="image/png,image/webp"></label></p>
+<p id="framePick"><label class="filepick" for="frameFile">Choose a picture</label><input id="frameFile" type="file" accept="image/png,image/webp"></p>
+<p id="frameElsewhere" hidden>To add a frame, open this page on the camera phone or your own phone.</p>
 <p><button id="removeFrame" hidden>Remove frame</button></p>
 <p id="frameError" class="error" role="alert"></p>
-
-<h2>Mirror the preview</h2>
-<p>Flips the live preview and its photo frame left to right, so guests see themselves as in a mirror. Saved photos are never flipped. Applies to the tablet and the second screen.</p>
-<p><label><input id="mirrorOn" type="checkbox"> Mirror the preview</label></p>
-
-<h2>Filters</h2>
-<p>Guests can pick a filter on the tablet. It shows in the preview and is applied to saved photos. Turn it off to always use the original photo.</p>
-<p><label><input id="filtersOn" type="checkbox"> Allow filters</label></p>
-
-<h2>Devices</h2>
-<table>
-  <thead><tr><th>Role</th><th>Device</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead>
-  <tbody id="devices"></tbody>
-</table>
+</details>
+<details>
+<summary>Signed-in devices <small id="devicesSummary"></small></summary>
+<ul id="devices"></ul>
 <p><button id="signOutAll">Sign out all tablets</button></p>
-
-<h2>Password</h2>
+</details>
+<details>
+<summary>Password</summary>
 <form id="passwordForm">
   <input id="current" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
   <input id="new" type="password" autocomplete="new-password" placeholder="New password" aria-label="New password" minlength="6" required>
@@ -72,10 +109,31 @@
   <button>Change password</button>
   <p id="passwordResult" role="status"></p>
 </form>
-
-<h2>Certificate</h2>
-<p>SHA-256 fingerprint. It should match what the browser shows for this site.</p>
+</details>
+<details>
+<summary>Technical details</summary>
+<p>Version <span id="build"></span> · Live picture <span id="stream">off</span></p>
+<p>Certificate SHA-256. It should match what the browser shows for this site.</p>
 <p><code id="fingerprint"></code></p>
+</details>
+</div>
+
+<div id="phoneHelp" class="scrim" hidden>
+  <div class="modal small" role="dialog" aria-labelledby="phoneTitle">
+    <h2 id="phoneTitle">Use another phone</h2>
+    <div class="qr"><img id="hostQr" alt="QR code for this page"></div>
+    <ol>
+      <li>Join the same Wi-Fi as the booth.</li>
+      <li>Scan this, or send yourself the link.</li>
+      <li>Your phone warns that the page isn’t private. That’s normal for the booth: open the details and continue.</li>
+      <li>Type the booth password.</li>
+    </ol>
+    <div class="foot"><button id="phoneClose" class="pill">Close</button><button id="phoneSend" class="pill primary">Send link</button></div>
+  </div>
+</div>
+<script src="/health.js"></script>
+<script src="/dial.js"></script>
+<script src="/hostlock.js"></script>
 <script src="/admin.js"></script>
 </body>
 </html>

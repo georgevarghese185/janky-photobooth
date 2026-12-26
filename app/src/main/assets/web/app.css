@@ -51,14 +51,11 @@ body[data-screen=ending] #ending, body[data-screen=shared] #shared { display: fl
 /* The preview fills #stage without being cropped. --ar is set from the stream's size. */
 #stage { position: relative; container-type: size; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
 #frame { position: relative; width: min(100cqw, 100cqh * var(--ar, 4 / 3)); aspect-ratio: var(--ar, 4 / 3); border-radius: 24px; overflow: hidden; background: var(--low); }
-#frame::before, #frame::after { content: ''; position: absolute; pointer-events: none; z-index: 1; }
-#frame::before { inset: 0; border: 1px solid var(--outline-variant); border-radius: 24px; }
-#frame::after { inset: 20px; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 16px; }
+#frame::before { content: ''; position: absolute; pointer-events: none; z-index: 1; inset: 0; border: 1px solid var(--outline-variant); border-radius: 24px; }
 #live { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* the photo frame: see frame.js */
 #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 body.framed #live { object-fit: cover; }
-body.framed #frame::after { display: none; } /* the inner hairline would cut across the frame art */
 /* thumbnails show the whole frame */
 body.framed .thumb img { object-fit: contain; }
 
@@ -86,9 +83,10 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 #filterBtn[aria-expanded=true] b { color: inherit; border-color: currentColor; }
 #filterBtn .icon { width: 24px; height: 24px; }
 #filterBtn[aria-expanded=true] { background: var(--secondary); color: var(--on-secondary); }
-#filters { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 12px); display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(560px, 100%); max-height: 40vh; overflow-y: auto; padding: 10px; box-sizing: border-box; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+#filters { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 12px); display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(560px, 100%); max-height: 50vh; overflow-y: auto; padding: 10px; box-sizing: border-box; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
 #filters[hidden] { display: none; }
-#filters button { min-height: 40px; padding: 0 16px; font-size: 14px; }
+#filters button { flex-direction: column; gap: 6px; width: 92px; min-height: 0; padding: 7px 4px 8px; border-radius: 18px; font-size: 13px; line-height: 16px; }
+#filters svg { width: 74px; height: 74px; border-radius: 14px; }
 #filters button.selected { background: var(--secondary); border-color: var(--secondary); color: var(--on-secondary); }
 #timer { justify-self: start; display: flex; align-items: center; gap: 4px; }
 #timer span { margin-right: 8px; font-size: 15px; color: var(--variant); }
@@ -96,6 +94,11 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 #timer button.selected { background: var(--secondary); color: var(--on-secondary); }
 #capture { width: 92px; height: 92px; padding: 0; background: var(--primary-container); color: var(--on-primary-container); border: 3px solid var(--on-surface); box-shadow: inset 0 0 0 4px var(--container); }
 #capture .icon { width: 32px; height: 32px; }
+#shutter { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+#shutter span { display: none; font: 600 17px/22px var(--display); }
+#capture:not(:disabled):not(.unavailable) { animation: invite 2.8s ease-out infinite; }
+@keyframes invite { 0% { outline: 0 solid rgba(241, 99, 69, 0.55); } 70%, 100% { outline: 22px solid rgba(241, 99, 69, 0); } }
+@media (prefers-reduced-motion: reduce) { #capture { animation: none !important; } }
 #capture.unavailable { filter: grayscale(1); opacity: 0.6; }
 #actions { justify-self: end; display: flex; align-items: center; gap: 14px; }
 #stack { gap: 12px; min-height: 92px; padding: 0 28px 0 16px; border-radius: 24px; gap: 16px; text-align: left; white-space: nowrap; }
@@ -141,7 +144,12 @@ body[data-screen=booth] #camera { grid-template-columns: minmax(0, 1fr); grid-te
 .row .thumbs { flex: 1; min-width: 0; padding: 2px 0; }
 #viewerThumbs .thumb.current { border-color: var(--secondary); }
 .foot { display: flex; justify-content: center; gap: 12px; }
-#viewer .foot { border-top: 1px solid var(--outline-variant); padding-top: 12px; }
+#viewer .foot { border-top: 1px solid var(--outline-variant); padding-top: 12px; flex-wrap: wrap; }
+#viewer #delete { margin-right: auto; background: transparent; border-color: var(--outline-variant); color: var(--error); }
+#viewer #end { min-height: 56px; padding: 0 28px; font-size: 18px; }
+#viewer #more { min-height: 56px; }
+body:not(.split) .row > .round { display: none; } /* the photo has its own arrows */
+body:has(#viewer:not([hidden])) header { display: none; } /* it would cover the close button */
 #viewer.scrim { padding: 12px; }
 #viewer .modal { width: 100%; height: 100%; max-height: none; padding: 16px; gap: 12px; }
 #viewer .photo { flex: 1; height: auto; min-height: 0; }
@@ -179,6 +187,7 @@ figcaption { margin-top: 6px; font-size: 12px; color: var(--secondary); }
 figcaption.partial { color: var(--error); }
 .tip { display: flex; align-items: center; gap: 14px; margin: 18px 0; padding: 14px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 16px; }
 .tip p { margin: 0; }
+#iphoneHelp:not([hidden]) { display: block; margin: 6px 0; }
 .tip small { color: var(--variant); font-size: 12px; }
 #again { min-width: 220px; font-variant-numeric: tabular-nums; }
 
@@ -195,6 +204,19 @@ figcaption.partial { color: var(--error); }
 #flash.on { animation: flash 300ms ease-out; }
 @keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
 
+/* the photo just taken, held up like a print over the darkened preview */
+#look { position: fixed; z-index: 1; border-radius: 14px; background: #fffdf8; box-shadow: 0 0 0 10px #fffdf8, 0 24px 60px rgba(0, 0, 0, 0.55); animation: settle 420ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+#look > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+#look > img:not(:first-child):last-child { animation: appear 180ms; }
+@keyframes settle { from { scale: 1; } to { scale: 0.92; } }
+#frame::after { content: ''; position: absolute; inset: 0; background: rgba(12, 8, 8, 0.6); opacity: 0; pointer-events: none; transition: opacity 260ms; }
+body.looking #frame::after { opacity: 1; }
+
+/* closing is as soft as opening, and never in the way of the next tap */
+body.booth > .scrim, #slides, #away { transition: opacity 150ms, display 150ms allow-discrete; }
+body.booth > .scrim[hidden], #slides[hidden], #away[hidden] { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #look { scale: 0.92; } #look, #look > * { animation: none !important; } body.booth > .scrim, #slides, #away, #frame::after { transition: none; } }
+
 /* ---- narrow and portrait ---- */
 
 @media (orientation: portrait) {
@@ -205,11 +227,69 @@ figcaption.partial { color: var(--error); }
 @media (max-width: 900px) {
   body.booth[data-screen=booth] #camera { padding: 4px 12px 12px; gap: 12px; }
   #dock { grid-template-columns: 1fr auto; justify-items: center; }
-  #capture { grid-row: 1; grid-column: 1 / -1; }
+  #shutter { grid-row: 1; grid-column: 1 / -1; }
 }
 @media (max-width: 620px) {
   #dock { grid-template-columns: 1fr; }
   #tools, #actions { justify-self: center; justify-content: center; } #filters { left: 50%; transform: translateX(-50%); }
+}
+
+/* A wide tablet: the controls move beside the preview, so it gets the full height. */
+#ambient { display: none; }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  body[data-screen=booth]:not(.split) #camera { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); padding: 20px; }
+  body:is([data-screen=welcome], [data-screen=booth]):not(.split) #ambient { display: block; position: absolute; z-index: -1; inset: -10%; width: 120%; height: 120%; filter: blur(48px); opacity: 0.35; }
+  body:is([data-screen=welcome], [data-screen=booth]):not(.split) #frame { box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45); }
+  body[data-screen=booth]:not(.split) header { top: 20px; right: 20px; width: 300px; }
+  body[data-screen=booth]:not(.split) header button { width: 100%; }
+  body:not(.split) #dock { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; margin-top: 64px; padding: 20px; border-radius: 28px; background: rgba(33, 31, 31, 0.78); }
+  body:not(.split):has(#fullscreen[hidden]) #dock { margin-top: 0; }
+  body:not(.split) #tools { justify-self: stretch; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 16px; }
+  body:not(.split) #timer { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  body:not(.split) #timer span { grid-column: 1 / -1; margin: 0 0 4px; }
+  body:not(.split) #timer button { min-width: 0; min-height: 60px; padding: 0; }
+  body:not(.split) #viewerThumbs .thumb { width: 116px; height: 84px; }
+  body:not(.split) #filters button { width: 124px; font-size: 15px; line-height: 19px; }
+  body:not(.split) #filters svg { width: 100px; height: 100px; }
+  body:not(.split) #filters { left: auto; right: calc(100% + 12px); top: 0; bottom: auto; width: 540px; max-width: none; max-height: 100%; padding: 12px; }
+  body:not(.split) #capture { width: 148px; height: 148px; }
+  body:not(.split) #shutter span { display: block; }
+  body:not(.split) #capture .icon { width: 46px; height: 46px; }
+  body:not(.split) #actions { justify-self: stretch; flex-direction: column-reverse; align-items: stretch; }
+  body:not(.split) #stack { justify-content: flex-start; }
+}
+
+/* A blurred copy of the photo (--glow, set in app.js) instead of black around it. */
+#viewer .photo::before, #ending::before, #shared::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: var(--glow, none) center / cover; filter: blur(40px); opacity: 0.45; }
+#viewer .photo { isolation: isolate; }
+body:is([data-screen=ending], [data-screen=shared]):not(.view) main { inset: 0; }
+body:is([data-screen=ending], [data-screen=shared]) #ending .card, #shared .card { background: rgba(33, 31, 31, 0.88); }
+
+/* Welcome and QR screens on a wide tablet. The preview keeps its place when the session starts. */
+#welcome p { margin: 0 0 20px; font-size: 16px; line-height: 24px; color: var(--variant); }
+#welcome .dot { font: 700 16px/1 var(--display); }
+#prints { display: none; }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  body[data-screen=welcome]:not(.split) main { inset: 0; }
+  body[data-screen=welcome]:not(.split) #camera { grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; padding: 20px; }
+  body[data-screen=welcome]:not(.split) header { top: 20px; right: 20px; height: auto; padding: 0; }
+  body[data-screen=welcome]:not(.split) header button { background: rgba(0, 0, 0, 0.45); }
+  body:not(.split) #welcome { padding: 32px 28px; background: rgba(33, 31, 31, 0.85); }
+  body:not(.split) #welcome h1 { font-size: 48px; line-height: 52px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 14px; }
+  body:not(.split) #welcome li { font-size: 16px; }
+  body:not(.split) #start { min-height: 76px; font-size: 24px; }
+  body:not(.split):not(.view) #shared .card { width: min(1120px, 100%); gap: 56px; padding: 44px; }
+  body:not(.split):not(.view) .qr { width: min(56vh, 460px); }
+  body:not(.split):not(.view) #shared h1 { font-size: 44px; line-height: 50px; font-weight: 700; }
+  body:not(.split):not(.view) #shared .tip p { font-size: 18px; line-height: 26px; }
+  body:not(.split):not(.view) #shared .tip small, body:not(.split):not(.view) #sharedCount { font-size: 15px; }
+  body:not(.split) #again { min-height: 60px; font-size: 18px; }
+  body:not(.split) #prints { display: flex; padding: 26px 8px 12px; }
+  #prints .thumb { width: 136px; height: 136px; margin-right: -18px; border: 6px solid #fff; border-bottom-width: 20px; border-radius: 4px; background: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+  #prints .thumb img { border-radius: 0; }
+  #prints .thumb:nth-child(odd) { rotate: -5deg; }
+  #prints .thumb:nth-child(even) { rotate: 4deg; translate: 0 6px; }
+  #prints .badge { display: none; }
 }
 
 /* ---- controller beside a viewfinder screen ---- */
@@ -219,7 +299,8 @@ body.split[data-screen=welcome] #camera { grid-template-columns: minmax(0, 480px
 body.split[data-screen=booth] #camera { grid-template-columns: minmax(0, 640px); grid-template-rows: auto; justify-content: center; align-content: center; }
 body.split #dock { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 32px; padding: 32px 20px; }
 body.split #tools, body.split #actions { justify-self: center; }
-body.split #capture { grid-row: 1; grid-column: 1; width: 160px; height: 160px; }
+body.split #shutter { grid-row: 1; grid-column: 1; }
+body.split #capture { width: 160px; height: 160px; }
 body.split #viewer .modal { justify-content: center; }
 body.split #viewer .photo { display: none; }
 body.split #viewer .foot { border-top: 0; }
@@ -233,7 +314,6 @@ body.split #capture .icon { width: 56px; height: 56px; }
 
 body.view #stage { position: fixed; inset: 0; }
 body.view #frame, body.view #frame::before { border-radius: 0; }
-body.view #frame::after { display: none; }
 body.view #gallery { z-index: 2; padding: 0; background: #000; backdrop-filter: none; }
 body.view #full { width: 100%; height: 100%; object-fit: contain; }
 body.view[data-screen=ending] #stage, body.view[data-screen=shared] #stage { display: none; }
@@ -245,6 +325,117 @@ body.view #shared h1 { font-size: 48px; line-height: 1.1; }
 body.view #shared .tip { font-size: 20px; }
 body.view #sharedCount { font-size: 18px; }
 body.view #fullscreen { position: fixed; top: 16px; right: 16px; z-index: 2; }
+
+/* ---- slideshow on the unused welcome screen ---- */
+
+#slides { position: fixed; inset: 0; z-index: 4; overflow: hidden; background: var(--surface); animation: appear 900ms ease-out; cursor: pointer; }
+@keyframes appear { from { opacity: 0; } }
+#slideBack { position: absolute; inset: -80px; width: calc(100% + 160px); height: calc(100% + 160px); object-fit: cover; filter: blur(48px) saturate(1.2); opacity: 0.4; }
+#pile { position: absolute; inset: 5vh 4vw 5vh 40vw; }
+.print { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: translate(var(--x), var(--y)) rotate(var(--turn)); animation: land 800ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes land { from { opacity: 0; transform: translate(12%, -14%) rotate(14deg) scale(1.18); } }
+.print img { max-width: 92%; max-height: 88%; box-sizing: border-box; border: 14px solid #fffdf8; border-bottom-width: 54px; border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
+.print:not(:last-child) img { filter: brightness(0.72); transition: filter 800ms; }
+#slides .words { position: absolute; left: 5vw; top: 50%; translate: 0 -50%; width: 32vw; }
+#slides h1 { font-size: clamp(40px, 5vw, 76px); line-height: 1.06; font-weight: 700; letter-spacing: -1px; margin-bottom: 36px; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5); }
+#slides .pill { display: inline-flex; align-items: center; justify-content: center; gap: 12px; box-sizing: border-box; width: auto; min-height: 76px; padding: 0 40px; border-radius: 9999px; font-weight: 600; font-size: 26px; background: var(--primary); color: var(--on-primary); animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 50% { scale: 1.05; } }
+@media (orientation: portrait) {
+  #pile { inset: 4vh 5vw 38vh; }
+  #slides .words { left: 8vw; right: 8vw; top: auto; bottom: 7vh; translate: none; width: auto; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .print, #slides .pill { animation: none; } }
+
+/* ---- the host's way in, and the gallery behind it ---- */
+
+#host { display: none; position: fixed; left: 28px; bottom: 28px; z-index: 4; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; color: var(--on-surface); background: rgba(0, 0, 0, 0.45); opacity: 0.55; }
+body[data-screen=welcome] #host { display: flex; }
+.booth #play { display: none; position: fixed; left: 88px; bottom: 28px; z-index: 3; width: 48px; min-height: 48px; padding: 0; border: 0; background: rgba(0, 0, 0, 0.45); opacity: 0.75; }
+body.booth[data-screen=welcome] #play { display: inline-flex; }
+#host.alert { opacity: 1; }
+#host.alert::after { content: ''; position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--primary-container); border: 2px solid var(--surface); }
+
+body.host { height: auto; min-height: 100%; padding: 0 24px 120px; box-sizing: border-box; user-select: none; -webkit-touch-callout: none; }
+.bar { display: flex; align-items: center; gap: 12px; }
+.bar > :first-child { margin-right: auto; }
+.bar:has(> .grow) > :first-child { margin-right: 0; }
+.grow { flex: 1; min-width: 0; }
+.host > header.bar { position: sticky; top: 0; z-index: 2; height: auto; padding: 14px 24px; margin: 0 -24px; background: rgba(21, 19, 19, 0.9); backdrop-filter: blur(14px); pointer-events: auto; }
+.host h1 { font-size: 28px; line-height: 32px; }
+.host p, .host small { margin: 2px 0 0; color: var(--variant); font: 400 15px/20px var(--body); }
+.host section:not(.card) { margin-top: 26px; }
+.host h2 small { margin-left: 12px; }
+.host button.pill:disabled { opacity: 0.4; }
+#showCard { display: flex; align-items: center; gap: 16px; padding: 14px 18px; margin: 4px 0 14px; }
+#showCard b { display: block; font: 600 18px/24px var(--display); }
+.choice { display: inline-flex; padding: 4px; border-radius: 9999px; background: var(--low); border: 1px solid var(--outline-variant); }
+.choice button { min-height: 44px; padding: 0 18px; border: 0; background: transparent; font-size: 15px; white-space: nowrap; }
+.choice button.selected { background: var(--secondary); color: var(--on-secondary); }
+#empty { margin: 40px 0; text-align: center; font-size: 17px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }
+.shot { position: relative; width: 100%; aspect-ratio: 1; min-height: 0; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--low); }
+.shot img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: scale 160ms ease-out; }
+.mark { position: absolute; left: 8px; bottom: 8px; display: none; width: 26px; height: 26px; border-radius: 50%; font: 600 11px/26px var(--body); text-indent: 2px; }
+.mark.in { display: block; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.tick { position: absolute; top: 8px; right: 8px; display: none; width: 32px; height: 32px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, 0.35); color: transparent; font: 700 17px/28px var(--body); }
+.selecting .tick { display: block; }
+.selecting .shot.on img { scale: 0.86; border-radius: 16px; }
+.selecting .shot.on { background: rgba(77, 220, 198, 0.3); }
+.shot.on .tick { background: var(--secondary); border-color: var(--secondary); color: var(--on-secondary); }
+#picked { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 3; width: min(820px, 100vw - 48px); box-sizing: border-box; padding: 12px 12px 12px 24px; background: var(--high); border: 1px solid var(--outline-variant); border-radius: 9999px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); font-size: 17px; animation: rise 200ms ease-out; }
+body:has(#big:not([hidden])) { overflow: hidden; }
+#big, #big .foot, #big .foot * { touch-action: none; }
+#film, #film * { touch-action: pan-x; }
+#big { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: #0c0a0a; animation: fade 160ms ease-out; }
+#big > .bar { padding: 12px 20px; }
+#bigTitle { display: block; font: 600 18px/24px var(--display); }
+#bigStage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+#bigStage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: center / contain no-repeat; }
+#bigStage img:not([src]) { visibility: hidden; }
+#bigStage button { position: absolute; top: calc(50% - 26px); z-index: 1; width: 52px; height: 52px; background: rgba(24, 20, 18, 0.7); }
+#bigStage .prev { left: 14px; }
+#bigStage .next { right: 14px; }
+#film { flex: none; display: flex; gap: 6px; padding: 10px 20px 0; overflow-x: auto; scrollbar-width: none; }
+#film button { flex: none; width: 60px; height: 60px; min-height: 0; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; opacity: 0.55; }
+#film button.current { border-color: var(--secondary); opacity: 1; }
+#film img { width: 100%; height: 100%; object-fit: cover; }
+#big .foot { justify-content: flex-start; }
+#big .switch { border: 0; padding: 0; }
+#link { z-index: 5; }
+#link .qr { width: 280px; align-self: center; background: #fff; }
+#linkQr { display: block; width: 100%; aspect-ratio: 1; }
+.host #toast { bottom: 110px; z-index: 6; background: var(--on-surface); color: var(--surface); font-size: 16px; }
+
+@media (max-width: 720px) {
+  body.host { padding: 0 12px 170px; }
+  .host > header.bar { padding: 10px 12px; margin: 0 -12px; }
+  .host .grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .shot { border-radius: 12px; }
+  #showCard { flex-wrap: wrap; }
+  #showCard .choice, #view { width: 100%; box-sizing: border-box; }
+  .choice button { flex: 1; padding: 0 6px; font-size: 14px; }
+  .host h2 small { display: block; margin: 0; }
+  body.host #picked { border-radius: 24px; flex-wrap: wrap; bottom: 12px; padding: 12px; width: calc(100vw - 24px); gap: 8px; }
+  body.host #picked strong { width: 100%; text-align: center; }
+  body.host #picked button { flex: 1 1 40%; padding: 0 10px; font-size: 14px; }
+  #big > .bar { padding: 10px 12px; }
+  #big .foot button { padding: 0 16px; }
+  #big .switch b { font-size: 14px; }
+}
+@media (hover: none) { #bigStage button { opacity: 0.6; } }
+
+/* ---- while the camera is away, and gentle changes between screens ---- */
+
+#away { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; background: radial-gradient(ellipse at 50% 30%, #3a2620, var(--surface) 70%); animation: fade 400ms ease-out; }
+#away .icon { width: 52px; height: 52px; margin-bottom: 14px; color: var(--primary); }
+#away h1 { font-size: clamp(34px, 5vw, 60px); line-height: 1.1; font-weight: 700; }
+#away p { margin: 0; font-size: 19px; line-height: 27px; color: var(--variant); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes risecentred { from { opacity: 0; } }
+#picked { animation-name: risecentred !important; }
+.booth #welcome, .booth #dock, .booth #ending .card, .booth #shared .card { animation: rise 380ms cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .booth .card, #away, #big, #picked { animation: none !important; } }
 
 /* ---- login and admin: ordinary scrolling pages ---- */
 
@@ -258,6 +449,19 @@ body.page { overflow: auto; padding: 24px; box-sizing: border-box; }
 .page nav { display: flex; gap: 24px; align-items: center; }
 .page table { border-collapse: collapse; }
 .page th, .page td { text-align: left; padding: 8px 20px 8px 0; }
+/* the host and status pages have their own look: host.css */
+.switch { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--outline-variant); cursor: pointer; }
+.switch:last-child { padding-bottom: 0; }
+.switch span { flex: 1; }
+.switch b { display: block; font-size: 16px; line-height: 22px; }
+.switch input { appearance: none; flex: none; width: 58px; height: 34px; margin: 0; border-radius: 17px; background: var(--highest); position: relative; cursor: pointer; transition: background-color 120ms; }
+.switch input::after { content: ''; position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: translate 120ms; }
+.switch input:checked { background: var(--secondary); }
+.switch input:checked::after { translate: 24px 0; }
+.switch input:focus-visible { outline: 2px solid var(--on-surface); outline-offset: 2px; }
+/* nothing on the host's pages may make them slide sideways */
+html:has(body.home), html:has(body.host) { overflow-x: clip; }
+body.home, body.host { overflow-x: clip; overflow-wrap: anywhere; }
 #framePreview { max-width: min(360px, 100%); max-height: 360px; background: repeating-conic-gradient(#555 0 25%, #777 0 50%) 0 0 / 24px 24px; }
 .page code { font-family: var(--mono); word-break: break-all; }
 #userCode { font-family: var(--mono); font-size: 48px; line-height: 1.2; letter-spacing: 4px; user-select: all; }

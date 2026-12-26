@@ -8,9 +8,9 @@ function nextPath() {
 }
 
 const next = nextPath();
-const role = next.startsWith('/admin') || next.startsWith('/status') ? 'admin' : 'guest';
+const role = ['/admin', '/status', '/photos'].some(p => next.startsWith(p)) ? 'admin' : 'guest';
 if (role === 'admin') {
-  $('heading').textContent = 'Admin login';
+  $('heading').textContent = 'Host login';
   $('back').hidden = false;
 }
 

@@ -1,5 +1,6 @@
 package app.grapheneos.camera.photobooth
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -31,6 +32,8 @@ object PhotoboothPreview {
 
     // only used on the analyzer thread
     private val encoder = MjpegEncoder()
+    private val props = LiveProps()
+    private var propsBroken = false
     private var lastFrameNs = 0L
     private val minFrameIntervalNs = 1_000_000_000L / MAX_FPS
 
@@ -145,7 +148,7 @@ object PhotoboothPreview {
             return null
         }
 
-        val size = if (aspectRatio == AspectRatio.RATIO_16_9) Size(1280, 720) else Size(960, 720)
+        val size = if (aspectRatio == AspectRatio.RATIO_16_9) Size(1280, 720) else Size(1280, 960)
         val useCase = ImageAnalysis.Builder()
             .setResolutionSelector(
                 ResolutionSelector.Builder()
@@ -176,6 +179,21 @@ object PhotoboothPreview {
         return useCase
     }
 
+    /** Null if face tracking doesn't work on this phone, so the plain preview goes on. */
+    private fun encodeWithProp(image: ImageProxy, prop: Prop): ByteArray? {
+        if (propsBroken) return null
+        return try {
+            val frame = image.toBitmap()
+            props.encode(
+                if (frame.isMutable) frame else frame.copy(Bitmap.Config.ARGB_8888, true), prop, MjpegEncoder.QUALITY
+            )
+        } catch (e: Throwable) { // a missing native library is an Error
+            Log.e(TAG, "Face tracking failed", e)
+            propsBroken = true
+            null
+        }
+    }
+
     private fun analyze(image: ImageProxy) {
         try {
             // not bound: paused. No viewer: inside the grace period, so don't encode
@@ -183,7 +201,8 @@ object PhotoboothPreview {
             val now = image.imageInfo.timestamp
             if (now - lastFrameNs < minFrameIntervalNs) return
             lastFrameNs = now
-            val jpeg = encoder.encode(image, PhotoFilters.current)
+            val filter = PhotoFilters.current
+            val jpeg = filter.prop?.let { encodeWithProp(image, it) } ?: encoder.encode(image, filter)
             FrameBus.publish(jpeg, image.width, image.height)
         } catch (e: Exception) {
             Log.e(TAG, "Frame encode failed", e)

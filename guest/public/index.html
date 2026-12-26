@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171514">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Your photos · Photo Booth</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" class="symbols">
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 30" aria-hidden="true">
+          <path d="M4 7h6l3-4h10l3 4h6a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+          <path fill="currentColor" stroke="none" d="M18 23C3 13 15 8 18 13C21 8 33 13 18 23Z"/><path d="M28 11h1"/>
+        </svg>
+        Photo Booth
+      </div>
+      <h1>Your <em>photos</em></h1>
+      <div id="iphone" hidden>
+        <p id="guide" hidden>
+          <span>Then tap</span>
+          <svg viewBox="0 0 38 38" aria-hidden="true">
+            <path d="M13 15H9a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V18a3 3 0 0 0-3-3h-4M19 4v20m-6-6 6 6 6-6"/>
+          </svg>
+          <strong id="targetAction"></strong>
+        </p>
+      </div>
+      <p id="caption"></p>
+    </header>
+    <section id="gallery" aria-label="Photos"></section>
+    <div class="actions">
+      <p role="status" id="hint">Getting your photos ready…</p>
+      <noscript>Open this link in Safari or Chrome with JavaScript enabled.</noscript>
+      <button class="primary" id="save" type="button" disabled>
+        <svg aria-hidden="true"><use href="#download"/></svg><span>Preparing photos…</span>
+      </button>
+      <nav hidden aria-label="Photo groups">
+        <button id="prev" type="button">← Previous</button>
+        <button id="next" type="button">Next photos →</button>
+      </nav>
+      <details hidden>
+        <summary>Having trouble?</summary>
+        <p id="help"></p>
+        <div id="singles"></div>
+      </details>
+    </div>
+    <footer hidden>Sample photos</footer>
+  </main>
+  <dialog aria-labelledby="photo-title">
+    <div class="toolbar"><strong id="photo-title"></strong><button id="close" type="button" autofocus>Close ✕</button></div>
+    <div id="stage">
+      <img id="before" alt="" draggable="false"><img id="full" alt="" draggable="false"><img id="after" alt="" draggable="false">
+      <button id="back" type="button" aria-label="Previous photo"><svg aria-hidden="true"><use href="#left"/></svg></button>
+      <button id="forward" type="button" aria-label="Next photo"><svg aria-hidden="true"><use href="#right"/></svg></button>
+    </div>
+    <p id="single-hint" role="status"></p>
+    <button class="primary" id="single" type="button"><svg aria-hidden="true"><use href="#download"/></svg>Save this photo</button>
+  </dialog>
+</body>
+</html>

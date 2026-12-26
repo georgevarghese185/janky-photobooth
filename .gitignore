@@ -68,6 +68,8 @@ captures/
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
+client_secret_*.json
+*-oauth-client.json
 
 # Freeline
 freeline.py
