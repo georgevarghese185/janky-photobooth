@@ -3,11 +3,13 @@
  * center-cropped to fill it, which is what the phone does to the photo.
  * Without a frame the preview has the video's shape.
  */
-/** Flips the preview and its frame together, so guests see themselves as in a mirror. */
-function showMirrored(on) {
-  const t = on ? 'scaleX(-1)' : '';
-  document.getElementById('live').style.transform = t;
-  document.getElementById('overlay').style.transform = t;
+/**
+ * Flips the preview, so guests see themselves as in a mirror. The frame flips along only if the host
+ * wants that: a logo on it would read backwards. Saved photos are never flipped.
+ */
+function showMirrored(on, frameOn) {
+  document.getElementById('live').style.transform = on ? 'scaleX(-1)' : '';
+  document.getElementById('overlay').style.transform = frameOn ? 'scaleX(-1)' : '';
 }
 
 function showFrame(frame, width, height) {

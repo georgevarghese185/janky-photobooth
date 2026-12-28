@@ -67,8 +67,10 @@ class PhotoboothService : Service() {
         PhotoFilters.init(applicationContext)
         FaceFinder.init(applicationContext)
         PreviewMirror.init(applicationContext)
+        CameraLook.init(applicationContext)
         UploadQueue.init(applicationContext) // needs both of the above
         PhotoboothSession.resume() // needs the queue
+        Drive.startWatching() // needs the queue
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -218,6 +220,7 @@ class PhotoboothService : Service() {
     override fun onDestroy() {
         announcement?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
         announcement = null
+        Drive.stopWatching()
         server?.stop()
         server = null
         currentPort = null

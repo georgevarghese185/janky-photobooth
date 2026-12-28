@@ -86,6 +86,7 @@ import app.grapheneos.camera.databinding.ScanResultDialogBinding
 import app.grapheneos.camera.ktx.SystemSettingsObserver
 import app.grapheneos.camera.ktx.applyPreviewRatio
 import app.grapheneos.camera.notifier.SensorOrientationChangeNotifier
+import app.grapheneos.camera.photobooth.PhotoboothAdjust
 import app.grapheneos.camera.photobooth.PhotoboothHost
 import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.photobooth.PhotoboothService
@@ -742,6 +743,7 @@ open class MainActivity : AppCompatActivity(),
             PhotoboothPreview.attach(this)
             RemoteCapture.attach(this)
             PhotoboothHost.addButton(this)
+            PhotoboothAdjust.addButton(this)
             if (PhotoboothSetup.shouldOpenItself(this)) requestPhotoboothPermissions { PhotoboothSetup.show(this) }
         }
         resumeOrientationSensor()
@@ -1937,6 +1939,7 @@ open class MainActivity : AppCompatActivity(),
         super.onDestroy()
         if (javaClass == MainActivity::class.java) { // Janky Photobooth
             PhotoboothHost.close()
+            PhotoboothAdjust.close()
             PhotoboothStandby.close()
         }
         camConfig.stopAwaitingCameraReturn()

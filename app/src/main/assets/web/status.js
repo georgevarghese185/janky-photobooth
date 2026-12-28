@@ -197,12 +197,20 @@ const fixes = {
   drive: () => drive(),
 };
 
+/** For when Google no longer accepts the sign-in that's saved on the phone. */
+function signInAgain() {
+  return action('Sign in to Google again', async () => {
+    await fetch('/api/admin/drive', {method: 'DELETE'}).catch(() => {}); // photos wait on the phone
+    drive(true);
+  });
+}
+
 /** Google's sign-in from start to finish, without leaving this page. */
-async function drive(start) {
+async function drive(start, path = '/connect') {
   clearTimeout(driveTimer);
   let d;
   try {
-    const r = await fetch('/api/admin/drive' + (start ? '/connect' : ''), start
+    const r = await fetch('/api/admin/drive' + (start ? path : ''), start
       ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"clientId":"","clientSecret":""}'}
       : {cache: 'no-store'});
     d = await r.json();
@@ -223,6 +231,12 @@ async function drive(start) {
       note((app ? '' : 'Paste it there, then ') + (app ? 'Then choose' : 'choose') + ' the booth’s Gmail and tap Allow. This page notices by itself.'),
       note('Waiting for Google…', 'waiting'));
     driveTimer = setTimeout(drive, 3000);
+  } else if (d.state === 'connected' && d.problem) {
+    const offline = d.problem === 'offline';
+    show(note(offline ? 'The camera phone can’t reach Google. New photos are safe on it and upload once it’s back.' : d.problemText),
+      ...(offline ? [steps('Check that the camera phone is on a Wi-Fi with internet.', 'If it is, turn on its mobile data.')] : []),
+      action('Check again', () => drive(true, '/check')),
+      ...(offline ? [] : [signInAgain()]));
   } else if (d.state === 'connected') {
     poll(); // shows that it's fixed
   } else if (!d.hasSecret) {

@@ -12,8 +12,12 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -25,8 +29,8 @@ import kotlin.math.sqrt
  * the CPU, cheap) and [FilterRender] for the saved photo (full resolution). Both use the same
  * numbers, so the preview and the photo match.
  *
- * Steps, in order: [rgb] colour matrix, [tone] curve on brightness, [glow], [outline], [split]
- * tint by brightness, [vignette], [grain].
+ * Steps, in order: [rgb] colour matrix, [soft] focus, [tone] curve on brightness, [glow],
+ * [outline], [split] tint by brightness, [lights], [vignette], [grain].
  */
 class PhotoFilter(
     val id: String,
@@ -39,18 +43,33 @@ class PhotoFilter(
     val split: FloatArray? = null,
     /** Bloom around bright areas, 0..1. */
     val glow: Float = 0f,
+    /** Soft focus: how much of the fine detail is smoothed away, 0..1. */
+    val soft: Float = 0f,
+    /** Coloured lights shining into the picture. */
+    val lights: List<Light> = emptyList(),
     /** How dark the outlines drawn along edges are, 0..1. */
     val outline: Float = 0f,
     /** How much the corners are darkened, 0..1. */
     val vignette: Float = 0f,
     /** Grain amplitude as a fraction of full brightness, 0..1. */
     val grain: Float = 0f,
-    /** Done to every face instead of changing the colours. See FaceProps.kt. */
+    /** Done to every face, on top of [rgb]. The other steps don't go with it. See FaceProps.kt. */
     val prop: Prop? = null,
+    /** The picker's heading for it. Empty is above them all. */
+    val group: String = "",
 ) {
     /** True if the saved photo needs the per-pixel pass after the colour matrix. */
-    val needsPixelPass get() = tone != null || split != null || glow > 0f || outline > 0f
+    val needsPixelPass get() = tone != null || split != null || glow > 0f || outline > 0f || soft > 0f || lights.isNotEmpty()
+
+    /** Needs the small blurred copy of the brightness. */
+    val needsBlur get() = glow > 0f || soft > 0f
 }
+
+/**
+ * A light at ([x], [y]), as fractions of the picture, that fades out [reach] times the longer side
+ * away. [r], [g] and [b] are its colour at full strength, 0..255.
+ */
+class Light(val x: Float, val y: Float, val reach: Float, val r: Float, val g: Float, val b: Float)
 
 object PhotoFilters {
     private const val LR = 0.299
@@ -116,29 +135,82 @@ object PhotoFilters {
     private fun look(
         id: String, name: String, m: DoubleArray,
         tone: ByteArray? = null, split: FloatArray? = null,
-        glow: Float = 0f, outline: Float = 0f, vignette: Float = 0f, grain: Float = 0f,
-    ) = PhotoFilter(id, name, FloatArray(12) { m[it].toFloat() }, tone, split, glow, outline, vignette, grain)
+        glow: Float = 0f, soft: Float = 0f, vignette: Float = 0f, grain: Float = 0f,
+        lights: List<Light> = emptyList(),
+    ) = PhotoFilter(
+        id, name, FloatArray(12) { m[it].toFloat() }, tone, split, glow, soft, lights,
+        vignette = vignette, grain = grain, group = if (id == "none") "" else LIGHTING,
+    )
+
+    private const val PRETTY = "Pretty"
+    private const val LIGHTING = "Lighting"
+    private const val FUNNY = "Funny"
 
     val NONE = look("none", "Original", identity())
 
+    /** Flattering light for the pretty ones: a little brighter and rosier. */
+    private val rosy = FloatArray(12).also { out ->
+        chain(contrast(0.97), tint(1.08, 1.035, 1.045)).forEachIndexed { i, v -> out[i] = v.toFloat() }
+    }
+
+    private fun pretty(id: String, name: String, prop: Prop) = PhotoFilter(id, name, rosy, prop = prop, group = PRETTY)
+    private fun funny(id: String, name: String, prop: Prop) = PhotoFilter(id, name, NONE.rgb, prop = prop, group = FUNNY)
+
     val all: List<PhotoFilter> = listOf(
         NONE,
-        PhotoFilter("hat", "Party hat", NONE.rgb, prop = Prop.PARTY_HAT),
-        PhotoFilter("disguise", "Disguise", NONE.rgb, prop = Prop.DISGUISE),
-        PhotoFilter("bighead", "Big head", NONE.rgb, prop = Prop.BIG_HEAD),
-        PhotoFilter("bigmouth", "Big mouth", NONE.rgb, prop = Prop.BIG_MOUTH),
-        PhotoFilter("bugeyes", "Bug eyes", NONE.rgb, prop = Prop.BUG_EYES),
-        PhotoFilter("tinyface", "Tiny face", NONE.rgb, prop = Prop.TINY_FACE),
+        pretty("flowers", "Flower crown", Prop.FLOWERS),
+        pretty("rings", "Ring bling", Prop.RINGS),
+        pretty("veil", "Veil", Prop.VEIL),
+        pretty("tiara", "Tiara", Prop.TIARA),
+        pretty("butterflies", "Butterflies", Prop.BUTTERFLIES),
+        pretty("hearts", "Hearts", Prop.HEARTS),
+        pretty("heartglasses", "Heart glasses", Prop.HEART_GLASSES),
         look(
-            "dreamy", "Dreamy", chain(saturation(1.08), tint(1.02, 1.0, 1.0)),
-            tone = tone(contrast = -0.1, gamma = 0.92), glow = 0.7f,
+            "dreamy", "Dreamy", chain(saturation(0.92), tint(1.03, 1.0, 1.02)),
+            tone = tone(contrast = -0.05, gamma = 0.88, lift = 0.05), split = floatArrayOf(5f, 5f, 0f, 4f),
+            glow = 0.75f, soft = 0.28f,
+            lights = listOf(Light(0.1f, 0f, 0.95f, 120f, 78f, 104f), Light(0.95f, 0.1f, 0.8f, 70f, 58f, 110f)),
+        ),
+        look(
+            "golden", "Golden hour", chain(saturation(0.96), tint(1.05, 1.0, 0.9)),
+            tone = tone(contrast = 0.12, gamma = 0.94), split = floatArrayOf(-2f, 4f, -8f, 4f),
+            glow = 0.4f, soft = 0.12f,
+            lights = listOf(Light(1f, 0.02f, 0.95f, 215f, 128f, 48f), Light(0.85f, 0f, 0.35f, 130f, 104f, 60f)),
+        ),
+        look(
+            "candle", "Candlelight", chain(saturation(0.9), tint(1.0, 0.89, 0.76)),
+            tone = tone(contrast = 0.15), split = floatArrayOf(-4f, 4f, -7f, 5f),
+            glow = 0.45f, soft = 0.15f, vignette = 0.6f,
+            lights = listOf(Light(0.5f, 1.05f, 0.75f, 140f, 74f, 26f)),
+        ),
+        look(
+            "rosy", "Rosy", chain(saturation(0.94), tint(1.05, 0.99, 1.02)),
+            tone = tone(contrast = -0.05, gamma = 0.9, lift = 0.03), split = floatArrayOf(2f, 7f, 0f, 5f),
+            glow = 0.3f, soft = 0.22f,
+            lights = listOf(Light(0f, 0.35f, 0.7f, 100f, 40f, 64f), Light(1f, 0.35f, 0.7f, 100f, 40f, 64f)),
+        ),
+        look(
+            "party", "Party lights", chain(saturation(1.1), tint(0.74, 0.7, 0.8)),
+            tone = tone(contrast = 0.25), glow = 0.4f, vignette = 0.25f,
+            lights = listOf(Light(0f, 0.25f, 0.78f, 225f, 24f, 130f), Light(1f, 0.25f, 0.78f, 40f, 70f, 245f)),
+        ),
+        look(
+            "bright", "Bright", chain(saturation(1.12), tint(1.02, 1.0, 0.99)),
+            tone = tone(contrast = 0.12, gamma = 0.76), glow = 0.12f,
         ),
         look(
             "film", "Film", chain(saturation(0.85), tint(1.04, 1.0, 0.92)),
             tone = tone(contrast = 0.2, lift = 0.05, crush = 0.03),
             split = floatArrayOf(6f, -4f, -5f, 6f), vignette = 0.35f, grain = 0.06f,
         ),
-        look("bw", "B&W", chain(saturation(0.0), contrast(1.05)), tone = tone(contrast = 0.35)),
+        look(
+            "bw", "Glam B&W", chain(saturation(0.0), contrast(1.05)),
+            tone = tone(contrast = 0.4, gamma = 0.86), glow = 0.35f, soft = 0.25f,
+        ),
+        funny("hat", "Party hat", Prop.PARTY_HAT),
+        funny("disguise", "Disguise", Prop.DISGUISE),
+        funny("bigmouth", "Big mouth", Prop.BIG_MOUTH),
+        funny("bugeyes", "Bug eyes", Prop.BUG_EYES),
     )
 
     private const val PREFS = "photobooth_settings"
@@ -173,7 +245,7 @@ object PhotoFilters {
 
     /** Empty when filters are off, which hides the picker. */
     fun listJson(): JSONArray = JSONArray().also { list ->
-        if (enabled) all.forEach { list.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        if (enabled) all.forEach { list.put(JSONObject().put("id", it.id).put("name", it.name).put("group", it.group)) }
     }
 }
 
@@ -186,11 +258,13 @@ private const val EDGE_RANGE = 40f
 private fun edgeStrength(gradient: Int): Float = ((gradient - EDGE_LOW) / EDGE_RANGE).coerceIn(0f, 1f)
 
 /**
- * Brightness after the tone curve, glow and outline. [bloom] is the blurred bright-pass at this
- * pixel (0..255) and [edge] the edge strength (0..1).
+ * Brightness after soft focus, the tone curve, glow and outline. [bloom] is the blurred bright-pass
+ * at this pixel (0..255), [smooth] how much brighter its surroundings are than itself, and [edge]
+ * the edge strength (0..1).
  */
-private fun shapeLuma(f: PhotoFilter, yIn: Float, bloom: Float, edge: Float): Float {
-    var y = if (yIn < 0f) 0f else if (yIn > 255f) 255f else yIn
+private fun shapeLuma(f: PhotoFilter, yIn: Float, bloom: Float, smooth: Float, edge: Float): Float {
+    var y = yIn + f.soft * smooth
+    y = if (y < 0f) 0f else if (y > 255f) 255f else y
     val t = f.tone
     if (t != null) y = (t[(y + 0.5f).toInt()].toInt() and 0xFF).toFloat()
     if (f.glow > 0f) y += f.glow * (255f - y) * bloom / 255f
@@ -198,13 +272,68 @@ private fun shapeLuma(f: PhotoFilter, yIn: Float, bloom: Float, edge: Float): Fl
     return y
 }
 
+/** How much of a light's colour shows on brightness [y]. White has no room for it. */
+private fun litChroma(y: Float) = 1f - y / 255f
+
 /** Blue/red shift for a pixel of brightness [y], from [PhotoFilter.split]. */
 private fun splitCb(s: FloatArray, y: Float) = s[0] + (s[2] - s[0]) * (y / 255f)
 private fun splitCr(s: FloatArray, y: Float) = s[1] + (s[3] - s[1]) * (y / 255f)
 
+/** A picture's worth of slowly changing values, kept small and read back smoothly. */
+private class SmoothMap(private val gw: Int, private val gh: Int, private val cell: Float) {
+    val v = FloatArray(gw * gh)
+    private val row = FloatArray(gw)
+
+    fun scratch() = FloatArray(gw)
+
+    /**
+     * Fills [out] with the values along image row [y], one for every [step] pixels. Threads that share
+     * this map each bring their own [row], from [scratch].
+     */
+    fun line(y: Int, step: Int, count: Int, out: FloatArray, row: FloatArray = this.row) {
+        val fy = ((y + step * 0.5f) / cell - 0.5f).coerceIn(0f, gh - 1f)
+        val y0 = fy.toInt()
+        val y1 = min(y0 + 1, gh - 1)
+        val ty = fy - y0
+        for (i in 0 until gw) row[i] = v[y0 * gw + i] + (v[y1 * gw + i] - v[y0 * gw + i]) * ty
+        for (i in 0 until count) {
+            val fx = ((i + 0.5f) * step / cell - 0.5f).coerceIn(0f, gw - 1f)
+            val x0 = fx.toInt()
+            val a = row[x0]
+            out[i] = a + (row[min(x0 + 1, gw - 1)] - a) * (fx - x0)
+        }
+    }
+}
+
+/** The [lights] added up, as brightness and blue/red. */
+private class LightMap(val w: Int, val h: Int, val lights: List<Light>) {
+    private val cell = max(w, h) / 80f
+    private val gw = ceil(w / cell).toInt()
+    private val gh = ceil(h / cell).toInt()
+    val luma = SmoothMap(gw, gh, cell)
+    val cb = SmoothMap(gw, gh, cell)
+    val cr = SmoothMap(gw, gh, cell)
+
+    init {
+        for (gy in 0 until gh) for (gx in 0 until gw) {
+            var r = 0f; var g = 0f; var b = 0f
+            for (l in lights) {
+                val d = hypot((gx + 0.5f) * cell - l.x * w, (gy + 0.5f) * cell - l.y * h) / (l.reach * max(w, h))
+                if (d >= 1f) continue
+                val k = (1f - d) * (1f - d) * (1f + 2f * d) // even near the light, gone at its reach
+                r += l.r * k; g += l.g * k; b += l.b * k
+            }
+            val i = gy * gw + gx
+            luma.v[i] = 0.299f * r + 0.587f * g + 0.114f * b
+            cb.v[i] = -0.168736f * r - 0.331264f * g + 0.5f * b
+            cr.v[i] = 0.5f * r - 0.418688f * g - 0.081312f * b
+        }
+    }
+}
+
 /**
- * A small blurred copy of the image's brightness, for the glow. The blur radius is a fixed share of
- * the image width, so the preview and the photo glow alike.
+ * Small blurred copies of the image's brightness, for the glow and the soft focus. The blur is a
+ * fixed share of the image width, so the preview and the photo look alike.
  */
 private class GlowMap(val w: Int, val h: Int) {
     private val cell = max(1, (w / 320f).roundToInt())
@@ -212,9 +341,15 @@ private class GlowMap(val w: Int, val h: Int) {
     private val sh = (h + cell - 1) / cell
     private val sum = FloatArray(sw * sh)
     private val cnt = IntArray(sw * sh)
-    private val blur = FloatArray(sw * sh)
+    private val tmp = FloatArray(sw * sh)
     private val colMap = IntArray(w) { min(it / cell, sw - 1) }
     private val rowMap = IntArray(h) { min(it / cell, sh - 1) * sw }
+
+    /** The brightness, slightly blurred. */
+    val near = SmoothMap(sw, sh, cell.toFloat())
+
+    /** Only the lighter areas, spread out wide. */
+    val bloom = SmoothMap(sw, sh, cell.toFloat())
 
     fun reset() {
         sum.fill(0f)
@@ -241,23 +376,36 @@ private class GlowMap(val w: Int, val h: Int) {
     }
 
     fun finish() {
-        val avg = FloatArray(sw * sh) { if (cnt[it] > 0) sum[it] / cnt[it] else 0f }
-        val tmp = FloatArray(sw * sh)
-        val r = 3
-        for (y in 0 until sh) for (x in 0 until sw) {
-            var s = 0f
-            for (k in -r..r) s += avg[y * sw + (x + k).coerceIn(0, sw - 1)]
-            tmp[y * sw + x] = s / (2 * r + 1)
-        }
-        for (y in 0 until sh) for (x in 0 until sw) {
-            var s = 0f
-            for (k in -r..r) s += tmp[(y + k).coerceIn(0, sh - 1) * sw + x]
-            // bright-pass: only the lighter areas bloom
-            blur[y * sw + x] = ((s / (2 * r + 1) - 80f) * (255f / 175f)).coerceIn(0f, 255f)
-        }
+        val a = near.v
+        for (i in a.indices) a[i] = if (cnt[i] > 0) sum[i] / cnt[i] else 0f
+        blur(a, 1)
+        val b = bloom.v
+        for (i in b.indices) b[i] = ((a[i] - 95f) * (255f / 160f)).coerceIn(0f, 255f)
+        // three box blurs are close to a round one
+        repeat(3) { blur(b, 6) }
     }
 
-    fun bloomAt(rowBase: Int, x: Int) = blur[rowBase + colMap[x]]
+    /** A box blur of [r] cells each way, in place. A running sum makes [r] cost nothing. */
+    private fun blur(a: FloatArray, r: Int) {
+        val k = 1f / (2 * r + 1)
+        for (y in 0 until sh) {
+            val o = y * sw
+            var s = 0f
+            for (i in -r..r) s += a[o + i.coerceIn(0, sw - 1)]
+            for (x in 0 until sw) {
+                tmp[o + x] = s * k
+                s += a[o + min(x + r + 1, sw - 1)] - a[o + max(x - r, 0)]
+            }
+        }
+        for (x in 0 until sw) {
+            var s = 0f
+            for (i in -r..r) s += tmp[i.coerceIn(0, sh - 1) * sw + x]
+            for (y in 0 until sh) {
+                a[y * sw + x] = s * k
+                s += tmp[min(y + r + 1, sh - 1) * sw + x] - tmp[max(y - r, 0) * sw + x]
+            }
+        }
+    }
 }
 
 /**
@@ -277,7 +425,15 @@ class LiveFilter {
     private var vig = FloatArray(0)
 
     private var glowMap: GlowMap? = null
+    private var lightMap: LightMap? = null
     private var edge = ByteArray(0)
+
+    // one image row of each map, a value for every two pixels
+    private var nearLine = FloatArray(0)
+    private var bloomLine = FloatArray(0)
+    private var lightY = FloatArray(0)
+    private var lightCb = FloatArray(0)
+    private var lightCr = FloatArray(0)
 
     fun apply(nv21: ByteArray, w: Int, h: Int, f: PhotoFilter) {
         if (f === PhotoFilters.NONE) return
@@ -292,11 +448,19 @@ class LiveFilter {
 
         // both look at the frame as the camera gave it, so they come before anything is changed
         var glow: GlowMap? = null
-        if (f.glow > 0f) {
+        if (f.needsBlur) {
             glow = glowMap?.takeIf { it.w == w && it.h == h } ?: GlowMap(w, h).also { glowMap = it }
             glow.reset()
             for (y in 0 until h step 2) glow.addRow(y, 2) { x -> nv21[y * w + x].toInt() and 0xFF }
             glow.finish()
+        }
+        val lit = if (f.lights.isEmpty()) null else
+            lightMap?.takeIf { it.w == w && it.h == h && it.lights === f.lights }
+                ?: LightMap(w, h, f.lights).also { lightMap = it }
+        val half = w / 2
+        if (nearLine.size != half) {
+            nearLine = FloatArray(half); bloomLine = FloatArray(half)
+            lightY = FloatArray(half); lightCb = FloatArray(half); lightCr = FloatArray(half)
         }
         val useEdge = f.outline > 0f
         if (useEdge) computeEdges(nv21, w, h)
@@ -308,8 +472,15 @@ class LiveFilter {
 
         var by = 0
         while (by + 1 < h) {
-            val gRow0 = glow?.rowOf(by) ?: 0
-            val gRow1 = glow?.rowOf(by + 1) ?: 0
+            if (glow != null) {
+                glow.near.line(by, 2, half, nearLine)
+                glow.bloom.line(by, 2, half, bloomLine)
+            }
+            if (lit != null) {
+                lit.luma.line(by, 2, half, lightY)
+                lit.cb.line(by, 2, half, lightCb)
+                lit.cr.line(by, 2, half, lightCr)
+            }
             var bx = 0
             while (bx + 1 < w) {
                 val i0 = by * w + bx
@@ -324,20 +495,26 @@ class LiveFilter {
                 val chromaY = (y00 + y01 + y10 + y11) * 0.25f
 
                 val yBase = q01 * cb + q02 * cr + o0
-                var b0 = 0f; var b1 = 0f; var b2 = 0f; var b3 = 0f
+                val block = bx shr 1
+                var b = 0f; var near = 0f; var d0 = 0f; var d1 = 0f; var d2 = 0f; var d3 = 0f
                 if (glow != null) {
-                    b0 = glow.bloomAt(gRow0, bx); b1 = glow.bloomAt(gRow0, bx + 1)
-                    b2 = glow.bloomAt(gRow1, bx); b3 = glow.bloomAt(gRow1, bx + 1)
+                    b = bloomLine[block]; near = nearLine[block]
+                    d0 = near - y00; d1 = near - y01; d2 = near - y10; d3 = near - y11
                 }
                 var e0 = 0f; var e1 = 0f; var e2 = 0f; var e3 = 0f
                 if (useEdge) {
                     e0 = (edge[i0].toInt() and 0xFF) / 255f; e1 = (edge[i0 + 1].toInt() and 0xFF) / 255f
                     e2 = (edge[i1].toInt() and 0xFF) / 255f; e3 = (edge[i1 + 1].toInt() and 0xFF) / 255f
                 }
-                val s0 = shapeLuma(f, q00 * y00 + yBase, b0, e0)
-                val s1 = shapeLuma(f, q00 * y01 + yBase, b1, e1)
-                val s2 = shapeLuma(f, q00 * y10 + yBase, b2, e2)
-                val s3 = shapeLuma(f, q00 * y11 + yBase, b3, e3)
+                var s0 = shapeLuma(f, q00 * y00 + yBase, b, d0, e0)
+                var s1 = shapeLuma(f, q00 * y01 + yBase, b, d1, e1)
+                var s2 = shapeLuma(f, q00 * y10 + yBase, b, d2, e2)
+                var s3 = shapeLuma(f, q00 * y11 + yBase, b, d3, e3)
+                val shaped = (s0 + s1 + s2 + s3) * 0.25f
+                if (lit != null) {
+                    val l = lightY[block] / 255f
+                    s0 += l * (255f - s0); s1 += l * (255f - s1); s2 += l * (255f - s2); s3 += l * (255f - s3)
+                }
 
                 var g = 1f; var g1 = 1f; var g2 = 1f; var g3 = 1f
                 if (gains != null) {
@@ -358,9 +535,13 @@ class LiveFilter {
                 var newCb = q10 * chromaY + q11 * cb + q12 * cr + o1
                 var newCr = q20 * chromaY + q21 * cb + q22 * cr + o2
                 if (split != null) {
-                    val sy = (s0 + s1 + s2 + s3) * 0.25f
-                    newCb += splitCb(split, sy)
-                    newCr += splitCr(split, sy)
+                    newCb += splitCb(split, shaped)
+                    newCr += splitCr(split, shaped)
+                }
+                if (lit != null) {
+                    val room = litChroma(shaped)
+                    newCb += lightCb[block] * room
+                    newCr += lightCr[block] * room
                 }
                 val avgG = (g + g1 + g2 + g3) * 0.25f
                 nv21[uv] = clamp(newCr * avgG + 128f).toByte()
@@ -435,16 +616,32 @@ class LiveFilter {
 /** Applies a [PhotoFilter] to a full-size photo. */
 object FilterRender {
     private const val REFERENCE_WIDTH = 1280 // the preview's width; grain and outlines are sized to it
-    private const val BAND = 128
+    private const val BAND = 64
 
-    /** Returns a new bitmap and recycles [src]. */
-    fun render(src: Bitmap, f: PhotoFilter): Bitmap {
-        val w = src.width
-        val h = src.height
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
+    private val cores = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+    private val pool = Executors.newFixedThreadPool(cores) { Thread(it, "photo-filter").apply { isDaemon = true } }
 
-        val m = f.rgb
+    /**
+     * Calls [work] for every band of rows, as (first row, number of rows), on all cores. [worker] runs
+     * once per thread and returns the work, so that each thread has buffers of its own.
+     */
+    private fun inBands(h: Int, threads: Int = cores, worker: () -> (Int, Int) -> Unit) {
+        val next = AtomicInteger()
+        val run = Runnable {
+            val work = worker()
+            while (true) {
+                val y0 = next.getAndAdd(BAND)
+                if (y0 >= h) break
+                work(y0, min(BAND, h - y0))
+            }
+        }
+        if (threads == 1) return run.run()
+        // waits for all of them, and passes on what went wrong
+        List(threads) { pool.submit(run) }.map { runCatching { it.get() } }.forEach { it.getOrThrow() }
+    }
+
+    /** Draws [src] on [out] with the colours changed by [m]. See [PhotoFilter.rgb]. */
+    fun recolor(src: Bitmap, m: FloatArray, out: Bitmap) {
         val matrix = ColorMatrix(
             floatArrayOf(
                 m[0], m[1], m[2], 0f, m[3],
@@ -453,9 +650,17 @@ object FilterRender {
                 0f, 0f, 0f, 1f, 0f,
             )
         )
-        canvas.drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        Canvas(out).drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(matrix)
         })
+    }
+
+    /** Returns a new bitmap and recycles [src]. */
+    fun render(src: Bitmap, f: PhotoFilter): Bitmap {
+        val w = src.width
+        val h = src.height
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        recolor(src, f.rgb, out)
         src.recycle()
 
         if (f.needsPixelPass) pixelPass(out, f)
@@ -473,7 +678,7 @@ object FilterRender {
             val paint = Paint().apply {
                 shader = RadialGradient(cx, cy, sqrt(cx * cx + cy * cy), colors, stops, Shader.TileMode.CLAMP)
             }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            Canvas(out).drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         }
 
         if (f.grain > 0f) addGrain(out, f.grain * 255f)
@@ -488,17 +693,13 @@ object FilterRender {
         val w = bitmap.width
         val h = bitmap.height
 
-        var glow: GlowMap? = null
-        if (f.glow > 0f) {
-            glow = GlowMap(w, h)
+        val glow = if (f.needsBlur) GlowMap(w, h) else null
+        if (glow != null) {
             val stride = max(2, w / REFERENCE_WIDTH * 2)
-            val px = IntArray(w * BAND)
-            var y0 = 0
-            while (y0 < h) {
-                val rows = min(BAND, h - y0)
-                bitmap.getPixels(px, 0, w, 0, y0, w, rows)
-                for (r in 0 until rows) glow.addRow(y0 + r, stride) { x -> luma(px[r * w + x]) }
-                y0 += rows
+            val px = IntArray(w)
+            for (y in 0 until h step stride) {
+                bitmap.getPixels(px, 0, w, 0, y, w, 1)
+                glow.addRow(y, stride) { x -> luma(px[x]) }
             }
             glow.finish()
         }
@@ -506,51 +707,73 @@ object FilterRender {
         // the outline step is a little more than a preview pixel wide at the preview's size
         val c = max(1, (w.toFloat() / REFERENCE_WIDTH).roundToInt())
         val pad = if (f.outline > 0f) c else 0
-        val px = IntArray(w * (BAND + 2 * pad))
-        val ly = if (pad > 0) IntArray(px.size) else null
         val split = f.split
+        val lit = if (f.lights.isEmpty()) null else LightMap(w, h, f.lights)
+        // outlines look at the rows next to a band, so those can't be changing meanwhile
+        inBands(h, if (pad > 0) 1 else cores) {
+            val px = IntArray(w * (BAND + 2 * pad))
+            val ly = if (pad > 0) IntArray(px.size) else null
+            val glowRow = glow?.near?.scratch()
+            val litRow = lit?.luma?.scratch()
+            val nearLine = FloatArray(w)
+            val bloomLine = FloatArray(w)
+            val lightY = FloatArray(w)
+            val lightCb = FloatArray(w)
+            val lightCr = FloatArray(w)
 
-        var y0 = 0
-        while (y0 < h) {
-            val rows = min(BAND, h - y0)
-            val top = max(0, y0 - pad)
-            val bottom = min(h, y0 + rows + pad)
-            bitmap.getPixels(px, 0, w, 0, top, w, bottom - top)
-            if (ly != null) for (i in 0 until w * (bottom - top)) ly[i] = luma(px[i])
+            return@inBands { y0, rows ->
+                val top = max(0, y0 - pad)
+                val bottom = min(h, y0 + rows + pad)
+                bitmap.getPixels(px, 0, w, 0, top, w, bottom - top)
+                if (ly != null) for (i in 0 until w * (bottom - top)) ly[i] = luma(px[i])
 
-            for (r in 0 until rows) {
-                val y = y0 + r
-                val rowIdx = y - top
-                val gRow = glow?.rowOf(y) ?: 0
-                for (x in 0 until w) {
-                    val p = px[rowIdx * w + x]
-                    val rr = (p shr 16) and 0xFF
-                    val gg = (p shr 8) and 0xFF
-                    val bb = p and 0xFF
-                    val yIn = 0.299f * rr + 0.587f * gg + 0.114f * bb
-                    var cb = -0.168736f * rr - 0.331264f * gg + 0.5f * bb
-                    var cr = 0.5f * rr - 0.418688f * gg - 0.081312f * bb
-
-                    var edge = 0f
-                    if (ly != null && x >= c && x < w - c && y >= c && y < h - c) {
-                        val gx = abs(ly[rowIdx * w + x + c] - ly[rowIdx * w + x - c])
-                        val gy = abs(ly[(rowIdx + c) * w + x] - ly[(rowIdx - c) * w + x])
-                        edge = edgeStrength(gx + gy)
+                for (r in 0 until rows) {
+                    val y = y0 + r
+                    val rowIdx = y - top
+                    if (glow != null) {
+                        glow.near.line(y, 1, w, nearLine, glowRow!!)
+                        glow.bloom.line(y, 1, w, bloomLine, glowRow!!)
                     }
-                    val bloom = glow?.bloomAt(gRow, x) ?: 0f
-                    val yOut = shapeLuma(f, yIn, bloom, edge)
-                    if (split != null) {
-                        cb += splitCb(split, yOut)
-                        cr += splitCr(split, yOut)
+                    if (lit != null) {
+                        lit.luma.line(y, 1, w, lightY, litRow!!)
+                        lit.cb.line(y, 1, w, lightCb, litRow!!)
+                        lit.cr.line(y, 1, w, lightCr, litRow!!)
                     }
-                    px[rowIdx * w + x] = (0xFF shl 24) or
-                        (clamp(yOut + 1.402f * cr) shl 16) or
-                        (clamp(yOut - 0.344136f * cb - 0.714136f * cr) shl 8) or
-                        clamp(yOut + 1.772f * cb)
+                    for (x in 0 until w) {
+                        val p = px[rowIdx * w + x]
+                        val rr = (p shr 16) and 0xFF
+                        val gg = (p shr 8) and 0xFF
+                        val bb = p and 0xFF
+                        val yIn = 0.299f * rr + 0.587f * gg + 0.114f * bb
+                        var cb = -0.168736f * rr - 0.331264f * gg + 0.5f * bb
+                        var cr = 0.5f * rr - 0.418688f * gg - 0.081312f * bb
+
+                        var edge = 0f
+                        if (ly != null && x >= c && x < w - c && y >= c && y < h - c) {
+                            val gx = abs(ly[rowIdx * w + x + c] - ly[rowIdx * w + x - c])
+                            val gy = abs(ly[(rowIdx + c) * w + x] - ly[(rowIdx - c) * w + x])
+                            edge = edgeStrength(gx + gy)
+                        }
+                        val smooth = if (glow != null) nearLine[x] - yIn else 0f
+                        var yOut = shapeLuma(f, yIn, bloomLine[x], smooth, edge)
+                        if (split != null) {
+                            cb += splitCb(split, yOut)
+                            cr += splitCr(split, yOut)
+                        }
+                        if (lit != null) {
+                            val room = litChroma(yOut)
+                            cb += lightCb[x] * room
+                            cr += lightCr[x] * room
+                            yOut += lightY[x] / 255f * (255f - yOut)
+                        }
+                        px[rowIdx * w + x] = (0xFF shl 24) or
+                            (clamp(yOut + 1.402f * cr) shl 16) or
+                            (clamp(yOut - 0.344136f * cb - 0.714136f * cr) shl 8) or
+                            clamp(yOut + 1.772f * cb)
+                    }
                 }
+                bitmap.setPixels(px, (y0 - top) * w, w, 0, y0, w, rows)
             }
-            bitmap.setPixels(px, (y0 - top) * w, w, 0, y0, w, rows)
-            y0 += rows
         }
     }
 
@@ -561,24 +784,23 @@ object FilterRender {
         val noise = ByteArray(1 shl 16).also { java.util.Random(11).nextBytes(it) }
         val cell = max(1, (w.toFloat() / REFERENCE_WIDTH).roundToInt())
         val cellsPerRow = w / cell + 1
-        val px = IntArray(w * BAND)
-        var y0 = 0
-        while (y0 < h) {
-            val rows = min(BAND, h - y0)
-            bitmap.getPixels(px, 0, w, 0, y0, w, rows)
-            for (r in 0 until rows) {
-                val cy = (y0 + r) / cell
-                for (x in 0 until w) {
-                    val n = noise[(cy * cellsPerRow + x / cell) and 0xFFFF] * (amp / 128f)
-                    val p = px[r * w + x]
-                    val rr = clamp(((p shr 16) and 0xFF) + n)
-                    val gg = clamp(((p shr 8) and 0xFF) + n)
-                    val bb = clamp((p and 0xFF) + n)
-                    px[r * w + x] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+        inBands(h) {
+            val px = IntArray(w * BAND)
+            return@inBands { y0, rows ->
+                bitmap.getPixels(px, 0, w, 0, y0, w, rows)
+                for (r in 0 until rows) {
+                    val cy = (y0 + r) / cell
+                    for (x in 0 until w) {
+                        val n = noise[(cy * cellsPerRow + x / cell) and 0xFFFF] * (amp / 128f)
+                        val p = px[r * w + x]
+                        val rr = clamp(((p shr 16) and 0xFF) + n)
+                        val gg = clamp(((p shr 8) and 0xFF) + n)
+                        val bb = clamp((p and 0xFF) + n)
+                        px[r * w + x] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+                    }
                 }
+                bitmap.setPixels(px, 0, w, 0, y0, w, rows)
             }
-            bitmap.setPixels(px, 0, w, 0, y0, w, rows)
-            y0 += rows
         }
     }
 

@@ -180,12 +180,13 @@ object PhotoboothPreview {
     }
 
     /** Null if face tracking doesn't work on this phone, so the plain preview goes on. */
-    private fun encodeWithProp(image: ImageProxy, prop: Prop): ByteArray? {
+    private fun encodeWithProp(image: ImageProxy, filter: PhotoFilter, prop: Prop): ByteArray? {
         if (propsBroken) return null
         return try {
             val frame = image.toBitmap()
             props.encode(
-                if (frame.isMutable) frame else frame.copy(Bitmap.Config.ARGB_8888, true), prop, MjpegEncoder.QUALITY
+                if (frame.isMutable) frame else frame.copy(Bitmap.Config.ARGB_8888, true),
+                filter, prop, MjpegEncoder.QUALITY,
             )
         } catch (e: Throwable) { // a missing native library is an Error
             Log.e(TAG, "Face tracking failed", e)
@@ -197,12 +198,12 @@ object PhotoboothPreview {
     private fun analyze(image: ImageProxy) {
         try {
             // not bound: paused. No viewer: inside the grace period, so don't encode
-            if (!bound || !FrameBus.hasViewer) return
+            if (!bound || !FrameBus.hasViewer || RemoteCapture.editing) return
             val now = image.imageInfo.timestamp
             if (now - lastFrameNs < minFrameIntervalNs) return
             lastFrameNs = now
             val filter = PhotoFilters.current
-            val jpeg = filter.prop?.let { encodeWithProp(image, it) } ?: encoder.encode(image, filter)
+            val jpeg = filter.prop?.let { encodeWithProp(image, filter, it) } ?: encoder.encode(image, filter)
             FrameBus.publish(jpeg, image.width, image.height)
         } catch (e: Exception) {
             Log.e(TAG, "Frame encode failed", e)

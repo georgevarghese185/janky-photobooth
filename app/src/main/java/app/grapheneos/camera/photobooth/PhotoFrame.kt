@@ -11,7 +11,9 @@ import android.graphics.Rect
 import androidxc.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
@@ -25,6 +27,7 @@ import kotlin.math.roundToInt
  * Each upload gets its own file name, so a session can keep the frame it started with.
  */
 object PhotoFrame {
+    private const val TAG = "PhotoFrame"
     const val MAX_UPLOAD_BYTES = 15L * 1024 * 1024
     private const val MAX_PIXELS = 24_000_000L
     private const val DIR = "photobooth/frames"
@@ -129,6 +132,7 @@ object PhotoFrame {
         val frameInfo = frameName?.let { info(context, it) ?: throw IOException("The frame is gone") }
 
         // ImageDecoder applies the EXIF orientation, so this is the photo as it's seen
+        val started = SystemClock.elapsedRealtime()
         val source = ImageDecoder.createSource(context.contentResolver, photo)
         var result = ImageDecoder.decodeBitmap(source) { decoder, header, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -139,11 +143,12 @@ object PhotoFrame {
                 )
             }
         }
+        val decoded = SystemClock.elapsedRealtime()
         val temp = File.createTempFile("framed", ".jpg", context.cacheDir)
         try {
             // under the frame
+            if (filter != null && filter.rgb !== PhotoFilters.NONE.rgb) result = FilterRender.render(result, filter)
             if (filter?.prop != null) FaceProps.apply(result, filter.prop)
-            else if (filter != null) result = FilterRender.render(result, filter)
             if (frameFile != null) {
                 val frame = ImageDecoder.decodeBitmap(ImageDecoder.createSource(frameFile)) { decoder, _, _ ->
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -153,13 +158,19 @@ object PhotoFrame {
                 )
                 frame.recycle()
             }
+            val drawn = SystemClock.elapsedRealtime()
             temp.outputStream().use {
                 if (!result.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) {
                     throw IOException("Could not encode the framed photo")
                 }
             }
             copyExif(context, photo, temp)
-            return publish(context, temp, displayName)
+            return publish(context, temp, displayName).also {
+                Log.i(
+                    TAG, "${filter?.id ?: "no filter"}: opened in ${decoded - started} ms, " +
+                        "drawn in ${drawn - decoded} ms, saved in ${SystemClock.elapsedRealtime() - drawn} ms"
+                )
+            }
         } finally {
             result.recycle()
             temp.delete()

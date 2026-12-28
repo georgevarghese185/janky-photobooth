@@ -57,6 +57,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import app.grapheneos.camera.analyzer.QRAnalyzer
 import app.grapheneos.camera.ktx.applyPreviewRatio
+import app.grapheneos.camera.photobooth.CameraLook
 import app.grapheneos.camera.photobooth.PhotoboothPreview
 import app.grapheneos.camera.ui.activities.CaptureActivity
 import app.grapheneos.camera.ui.activities.MainActivity
@@ -2002,6 +2003,7 @@ class CamConfig(private val mActivity: MainActivity) {
 
         mActivity.zoomBar.updateThumb(false)
 
+        CameraLook.attach(mActivity, currentMode, camera) // Janky Photobooth
         camera?.cameraInfo?.exposureState?.let { mActivity.exposureBar.setExposureConfig(it) }
 
         mActivity.settingsDialog.torchToggle.isChecked = false

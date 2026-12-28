@@ -37,10 +37,22 @@
   <label class="switch"><span><b>Slideshow</b><small>Plays past photos when nobody’s using the booth</small></span><input id="slideshowOn" type="checkbox"></label>
   <label class="switch"><span><b>Filters</b><small>Funny faces and photo looks</small></span><input id="filtersOn" type="checkbox"></label>
   <label class="switch"><span><b>Mirror the live picture</b><small>Feels natural when posing. Saved photos aren’t flipped</small></span><input id="mirrorOn" type="checkbox"></label>
+  <label class="switch" id="logoRow" hidden><span><b>Keep the logo readable</b><small>Your photo frame isn’t flipped in the live picture. In saved photos it’s always the right way round</small></span><input id="logoOn" type="checkbox"></label>
 </section>
 
 <h2 class="group">Setup</h2>
 <div class="rows">
+<details id="lookCard">
+<summary>Camera look <small id="lookSummary"></small></summary>
+<p id="lookOff" hidden>Open the camera on the booth’s phone to change this.</p>
+<div id="lookControls" hidden>
+  <p id="lookView"><img id="lookImage" alt="What the camera sees now"><span id="lookNone">To see your changes here, open the booth on the tablet.</span></p>
+  <div id="brightRow"><label for="bright">Brightness</label><output id="brightNow"></output><input id="bright" type="range"></div>
+  <div id="whiteRow"><b id="whiteName">White balance</b><small>Photos look too orange? Go cooler. Too blue? Go warmer.</small><div id="whites" role="group" aria-labelledby="whiteName"></div></div>
+  <label class="switch" id="lockRow"><span><b>Hold the colours</b><small>Stops them changing from photo to photo. Turn it on when they look right</small></span><input id="lockOn" type="checkbox"></label>
+  <p><button id="lookReset" type="button">Back to automatic</button></p>
+</div>
+</details>
 <details id="driveCard">
 <summary>Google Drive <small id="driveSummary"></small></summary>
 <div id="drive" hidden>

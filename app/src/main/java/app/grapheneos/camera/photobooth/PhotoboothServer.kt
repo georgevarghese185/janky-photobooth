@@ -9,6 +9,7 @@ import android.util.Log
 import app.grapheneos.camera.BuildConfig
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.FileNotFoundException
@@ -74,7 +75,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         get("/host\\.css", Role.ADMIN) { asset("web/host.css", MIME_CSS) },
         script("/dial\\.js", Role.ADMIN, "dial.js"),
         // public: the login page uses them too
+        get("/filters/([a-z]+)\\.webp", null) { filterPicture(it.match.groupValues[1]) },
         get("/fonts/(outfit|inter|jetbrains-mono)\\.woff2", null) { font(it.match.groupValues[1]) },
+        get("/fonts/instrument-serif-italic\\.ttf", null) { asset("web/fonts/instrument-serif-italic.ttf", "font/ttf") },
         post("/api/login", null, ::login),
 
         page("/|/index\\.html", Role.GUEST, "index.html"),
@@ -104,9 +107,24 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
             PhotoFilters.setEnabled(it.match.groupValues[1] == "on")
             filtersInfo()
         },
+        get("/api/admin/look", Role.ADMIN) { json(CameraLook.toJson()) },
+        post("/api/admin/look", Role.ADMIN) {
+            try {
+                CameraLook.set(it.body ?: JSONObject())
+                json(CameraLook.toJson())
+            } catch (e: JSONException) {
+                error(Response.Status.BAD_REQUEST, "That setting can't be used")
+            } catch (e: IllegalArgumentException) {
+                error(Response.Status.BAD_REQUEST, e.message ?: "That setting can't be used")
+            }
+        },
         get("/api/admin/mirror", Role.ADMIN) { mirrorInfo() },
         post("/api/admin/mirror/(on|off)", Role.ADMIN) {
             PreviewMirror.set(it.match.groupValues[1] == "on")
+            mirrorInfo()
+        },
+        post("/api/admin/mirror/logo/(on|off)", Role.ADMIN) {
+            PreviewMirror.setFrameReadable(it.match.groupValues[1] == "on")
             mirrorInfo()
         },
         post("/api/filter/([a-z0-9]{1,16})", Role.GUEST) {
@@ -177,6 +195,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         post("/api/admin/drive/connect", Role.ADMIN, ::connectDrive),
         post("/api/admin/drive/cancel", Role.ADMIN) { Drive.cancel(); json(Drive.toJson()) },
         post("/api/admin/drive/folder", Role.ADMIN) { drive { Drive.finishSetup() } },
+        post("/api/admin/drive/check", Role.ADMIN) { drive { Drive.check(now = true) } },
         delete("/api/admin/drive", Role.ADMIN) { drive { Drive.disconnect() } },
 
         // "overlay" is the photo frame; /api/frame.jpg is a frame of the video stream
@@ -420,7 +439,9 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         error(Response.Status.CONFLICT, e.message ?: "Google Drive failed")
     }
 
-    private fun mirrorInfo() = json(JSONObject().put("enabled", PreviewMirror.enabled))
+    private fun mirrorInfo() = json(
+        JSONObject().put("enabled", PreviewMirror.enabled).put("frameReadable", PreviewMirror.frameReadable)
+    )
 
     private fun filtersInfo() = json(JSONObject().put("enabled", PhotoFilters.enabled))
 
@@ -491,6 +512,7 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 .put("revision", PhotoboothSession.revision)
                 .put("frame", frameJson())
                 .put("mirrored", PreviewMirror.enabled)
+                .put("frameMirrored", PreviewMirror.frameMirrored)
                 .put("cameraInForeground", PhotoboothService.cameraInForeground)
                 .put("unavailableReason", PhotoboothPreview.unavailableReason ?: JSONObject.NULL)
         )
@@ -666,6 +688,10 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
         return newFixedLengthResponse(Response.Status.OK, mime, bytes.inputStream(), bytes.size.toLong())
     }
 
+    /** The picker's example of what a filter does. */
+    private fun filterPicture(id: String): Response =
+        if (PhotoFilters.byId(id) == null) notFound() else asset("web/filters/$id.webp", "image/webp")
+
     private fun font(name: String): Response = asset("web/fonts/$name.woff2", "font/woff2")
         .apply { addHeader("Cache-Control", "public, max-age=31536000") }
 
@@ -730,12 +756,15 @@ class PhotoboothServer(private val context: Context, port: Int) : NanoHTTPD(port
                 put("width", frame?.width ?: JSONObject.NULL)
                 put("height", frame?.height ?: JSONObject.NULL)
                 put("mirrored", PreviewMirror.enabled)
+                put("frameMirrored", PreviewMirror.frameMirrored)
                 put("unavailableReason", PhotoboothPreview.unavailableReason ?: JSONObject.NULL)
             })
             put("batteryTempC", batteryTempC() ?: JSONObject.NULL)
             put("session", PhotoboothSession.summaryJson())
             put("upload", UploadQueue.statusJson())
             put("driveConnected", Drive.isConnected())
+            put("driveProblem", Drive.problem() ?: JSONObject.NULL)
+            put("driveChecked", Drive.isChecked())
             put("tabletConnected", PhotoboothSetup.tabletConnected)
             put("headline", Headline.text)
             put("slideshow", Slideshow.enabled)

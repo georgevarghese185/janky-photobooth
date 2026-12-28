@@ -55,7 +55,7 @@ android {
         buildConfigField("String", "DEFAULT_PICKUP_ORIGIN", "\"\"")
         buildConfigField("String", "DEFAULT_DRIVE_CLIENT_ID", "\"\"")
         // shown to the host; the tablet reloads its page when it changes
-        buildConfigField("String", "BOOTH_VERSION", "\"12\"")
+        buildConfigField("String", "BOOTH_VERSION", "\"26\"")
         buildConfigField("String", "DEFAULT_DRIVE_CLIENT_SECRET", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -100,7 +100,8 @@ android {
                     }
                 }
             }
-            // isDebuggable = false
+            // Android runs debuggable apps much slower, which shows when a filter is put on a photo.
+            if (pickupTest) isDebuggable = false
         }
 
         create("play") {
@@ -111,6 +112,9 @@ android {
             }
         }
     }
+
+    // The booth test build isn't debuggable, and would otherwise be linted like a release every time.
+    if (providers.gradleProperty("pickupTest").isPresent) lint { checkReleaseBuilds = false }
 
     buildFeatures {
         viewBinding = true

@@ -61,7 +61,10 @@ function showAway(text) {
 }
 
 function showHeadline(text) {
-  for (const h of document.querySelectorAll('#welcome h1, #slides h1')) if (h.textContent !== text) h.textContent = text;
+  for (const h of document.querySelectorAll('#welcome h1, #slides h1')) {
+    if (h.textContent !== text) h.textContent = text;
+    h.classList.toggle('long', text.length > 22);
+  }
 }
 
 async function poll() {
@@ -88,12 +91,14 @@ async function poll() {
 
     if (split && viewedId) shareGallery(viewedId); // keeps it up there while this stays open
     showFilters(s.filters, s.filter);
-    showMirrored(st.mirrored);
+    showMirrored(st.mirrored, st.frameMirrored);
     if (s.headline) showHeadline(s.headline);
     // the phone's app was updated: get its new pages
     if (build && s.build !== build && phase === 'idle') return location.reload();
     build = s.build;
     showFrame(s.frame, st.width, st.height);
+    $('logo').hidden = !s.frame || !$('logo').width;
+    placeLogo(st.frameMirrored);
     misses = 0;
     showAway(s.cameraInForeground ? '' : 'Host: open the booth app on the camera phone.');
     if (s.kiosk !== kiosk) { // the tablet app pins itself; elsewhere nothing happens
@@ -127,65 +132,73 @@ async function poll() {
 
 let filterList = '';
 
-/** A little drawn face for each filter, so the picker works without reading. */
-function filterFace(id) {
-  const looks = {
-    none: {}, hat: {}, disguise: {nose: 4.5}, bighead: {head: 1.32}, bigmouth: {mouth: 2.1, y: -3},
-    bugeyes: {eyes: 2.3}, tinyface: {face: 0.5}, dreamy: {bg: '#f3a6c8'}, film: {bg: '#b98a5a'}, bw: {bg: '#8c8c8c'},
-  };
-  const l = {bg: '#4ddcc6', head: 1, face: 1, eyes: 1, mouth: 1, nose: 0, y: 0, ...looks[id]};
-  const skin = id === 'bw' ? '#dcdcdc' : id === 'film' ? '#eac08c' : '#ffcf9f';
-  const hair = id === 'bw' ? '#4a4a4a' : '#6b3f2a';
-  const at = (x, y, k, inner) => `<g transform="translate(${x} ${y}) scale(${k})">${inner}</g>`;
-  const eye = '<circle r="3.600" fill="#fff"/><circle r="1.900" fill="#2b1a14"/>';
-  const face = at(-7, -2 + l.y, l.eyes, eye) + at(7, -2 + l.y, l.eyes, eye) +
-    (l.nose ? `<circle cy="4" r="${l.nose}" fill="#f0a070"/>` : '') +
-    at(0, 9 + l.y / 2, l.mouth, '<path d="M-6 -1h12a6 6 0 0 1-12 0Z" fill="#8c1f2f"/><path d="M-5 -1h10v1.600h-10Z" fill="#fff"/>');
-  const extra = {
-    hat: '<path d="M0 -36L11 -14Q0 -9 -11 -14Z" fill="#f16345"/><path d="M-6.500 -23L7.500 -21L9 -17.500L-8.500 -19Z" fill="#ffd166"/><circle cy="-36" r="4" fill="#fff"/>',
-    disguise: '<g fill="none" stroke="#1c1513" stroke-width="2.400"><circle cx="-7" cy="-2" r="6"/><circle cx="7" cy="-2" r="6"/><path d="M-1 -2h2M-13 -2h-4M13 -2h4"/></g>' +
-      '<path d="M0 9C-4 5 -10 7 -13 12C-8 14 -3 13 0 10.500C3 13 8 14 13 12C10 7 4 5 0 9Z" fill="#1c1513"/>',
-    dreamy: '<g fill="#fff"><path d="M-22 -18l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500Z"/><path d="M22 10l1.200 3 3 1.200-3 1.200-1.200 3-1.200-3-3-1.200 3-1.200Z"/></g>',
-  }[id] || '';
-  return '<svg viewBox="-32 -32 64 64" aria-hidden="true"><rect x="-32" y="-32" width="64" height="64" fill="' + l.bg + '"/>' +
-    '<path d="M-24 34Q-22 21 0 21Q22 21 24 34Z" fill="#fff" opacity=".85"/>' +
-    at(0, id === 'hat' ? 6 : 0, l.head, `<circle r="19" cy="-2" fill="${hair}"/><ellipse rx="16" ry="18" cy="2" fill="${skin}"/>` + at(0, 2, l.face, face) + extra) + '</svg>';
-}
 let filterId = null;
 
 /** The phone owns the choice, so every screen shows what it reports. */
 function showFilters(list, current) {
   const box = $('filters');
   if (!list) return;
-  $('filterBtn').hidden = !list.length;
+  $('filterCard').hidden = !list.length;
   if (!list.length) {
     filterList = '';
     box.hidden = true;
     return;
   }
-  const name = (list.find(f => f.id === current) || list[0]).name;
-  $('filterName').textContent = name;
-  $('filterBtn').title = 'Filter: ' + name;
   const key = list.map(f => f.id).join();
   if (key !== filterList) {
     filterList = key;
-    box.replaceChildren(...list.map(f => {
-      const b = document.createElement('button');
-      b.innerHTML = filterFace(f.id) + '<span></span>';
-      b.lastChild.textContent = f.name;
-      b.dataset.id = f.id;
+    let group = '';
+    box.replaceChildren(...list.flatMap(f => {
+      const b = filterButton(f);
       b.setAttribute('role', 'radio');
-      b.onclick = () => setFilter(f.id);
-      return b;
+      if (!f.group || f.group === group) return b;
+      group = f.group;
+      const heading = document.createElement('h2');
+      heading.innerHTML = icon({Pretty: 'i-heart', Lighting: 'i-sun', Funny: 'i-smile'}[group] || 'i-filter');
+      heading.append(group);
+      return [heading, b];
     }));
+    $('quick').replaceChildren(...Object.keys(QUICK).filter(id => list.some(f => f.id === id)).map(id => filterButton({id, name: QUICK[id]})));
   }
-  filterId = current;
-  box.querySelectorAll('button').forEach(b => {
-    const on = b.dataset.id === current;
+  markFilter(current);
+  filterButtons().forEach(b => { b.disabled = phase !== 'idle'; });
+}
+
+/** The ones on the camera screen itself, a taste of each section, with names that fit there. */
+const QUICK = {flowers: 'Flowers', rings: 'Rings', dreamy: 'Dreamy', hearts: 'Hearts', golden: 'Golden', hat: 'Party hat'};
+const filterButtons = () => document.querySelectorAll('#filters button, #quick button');
+
+/** A picture of what the filter does, on a drawn guest, and its name. */
+function filterButton(f) {
+  const b = document.createElement('button');
+  if (f.id !== 'none') {
+    const picture = new Image();
+    picture.src = '/filters/' + f.id + '.webp';
+    picture.alt = '';
+    b.append(picture);
+  }
+  const name = document.createElement('span');
+  name.textContent = f.id === 'none' ? 'No filter' : f.name;
+  b.append(name);
+  b.dataset.id = f.id;
+  // on the camera screen, a second tap takes it off again
+  b.onclick = () => setFilter(f.id === filterId && b.parentElement.id === 'quick' ? 'none' : f.id);
+  return b;
+}
+
+function markFilter(id) {
+  filterId = id;
+  filterButtons().forEach(b => {
+    const on = b.dataset.id === id;
     b.classList.toggle('selected', on);
-    b.setAttribute('aria-checked', on);
-    b.disabled = phase !== 'idle';
+    b.setAttribute(b.parentElement.id === 'quick' ? 'aria-pressed' : 'aria-checked', on);
   });
+  const name = $('filters').querySelector(`[data-id="${id}"]`)?.textContent || '';
+  $('filterName').textContent = name;
+  const on = id !== 'none' && !!name;
+  $('filterName').hidden = !on;
+  $('noFilter').hidden = !on; // takes the heading's place
+  $('filterCard').classList.toggle('on', on);
 }
 
 function toggleFilters(open) {
@@ -196,15 +209,7 @@ function toggleFilters(open) {
 
 async function setFilter(id) {
   if (phase !== 'idle' || id === filterId) return;
-  if (await send('POST', '/api/filter/' + id, 'Could not change the filter')) {
-    filterId = id;
-    $('filterName').textContent = filterList ? ($('filters').querySelector(`[data-id="${id}"]`)?.textContent || '') : '';
-    document.querySelectorAll('#filters button').forEach(b => {
-      const on = b.dataset.id === id;
-      b.classList.toggle('selected', on);
-      b.setAttribute('aria-checked', on);
-    });
-  }
+  if (await send('POST', '/api/filter/' + id, 'Could not change the filter')) markFilter(id);
 }
 
 // ---- helpers ----
@@ -269,8 +274,8 @@ function setTimer(seconds) {
 function setPhase(next) {
   phase = next;
   timerButtons.forEach(b => { b.disabled = next !== 'idle'; });
-  document.querySelectorAll('#filters button').forEach(b => { b.disabled = next !== 'idle'; });
-  $('filterBtn').disabled = next !== 'idle';
+  filterButtons().forEach(b => { b.disabled = next !== 'idle'; });
+  $('filterBtn').disabled = $('noFilter').disabled = next !== 'idle';
   if (next !== 'idle') toggleFilters(false);
   $('end').disabled = next !== 'idle';
   $('startOver').disabled = next === 'capturing'; // a countdown just gets cancelled
@@ -369,6 +374,131 @@ async function shoot() {
     finishLook(saved);
   }
 }
+
+/**
+ * The part of the photo frame that holds its logo, in the picture's own pixels: everything on it, or
+ * the biggest piece if the frame has things all around. Null if it's one big border.
+ */
+function findLogo(img) {
+  const cell = 8, cols = 40, w = cols * cell;
+  const rows = Math.max(1, Math.round(cols * img.naturalHeight / img.naturalWidth)), h = rows * cell;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext('2d', {willReadFrequently: true});
+  c.drawImage(img, 0, 0, w, h);
+  const pixels = c.getImageData(0, 0, w, h).data;
+  const cells = new Map(); // what each cell of the grid holds: left, top, right, bottom, how much
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (pixels[(y * w + x) * 4 + 3] < 40) continue;
+      const key = (y / cell | 0) * cols + (x / cell | 0);
+      const b = cells.get(key);
+      if (b) cells.set(key, [Math.min(b[0], x), b[1], Math.max(b[2], x), y, b[4] + 1]);
+      else cells.set(key, [x, y, x, y, 1]);
+    }
+  }
+  const join = list => list.reduce((a, b) => [
+    Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3]), a[4] + b[4]]);
+  const fits = b => (b[2] - b[0]) * (b[3] - b[1]) < w * h * 0.5;
+  if (!cells.size) return null;
+  let found = join([...cells.values()]);
+  if (!fits(found)) {
+    // pieces at most one empty cell apart belong together
+    const groups = [];
+    for (const start of [...cells.keys()]) {
+      if (!cells.has(start)) continue;
+      const group = [], queue = [[start, cells.get(start)]];
+      cells.delete(start);
+      while (queue.length) {
+        const [key, b] = queue.pop();
+        group.push(b);
+        const row = key / cols | 0, col = key % cols;
+        for (let r = row - 2; r <= row + 2; r++) {
+          for (let k = Math.max(0, col - 2); k <= Math.min(cols - 1, col + 2); k++) {
+            const next = r * cols + k;
+            if (!cells.has(next)) continue;
+            queue.push([next, cells.get(next)]);
+            cells.delete(next);
+          }
+        }
+      }
+      groups.push(join(group));
+    }
+    found = groups.filter(fits).sort((a, b) => b[4] - a[4])[0];
+    if (!found) return null;
+  }
+  const sx = img.naturalWidth / w, sy = img.naturalHeight / h;
+  const x = Math.max(0, found[0] - 1) * sx, y = Math.max(0, found[1] - 1) * sy;
+  return [x, y, Math.min(w, found[2] + 2) * sx - x, Math.min(h, found[3] + 2) * sy - y];
+}
+
+/** Takes the logo off the frame for the welcome screen, where the frame itself would be cropped. */
+let logoFlipped = false;
+let logoPart = null; // where it is on the frame
+let logoPlace = '';
+
+$('overlay').onload = () => {
+  const logo = $('logo');
+  let part = null;
+  try {
+    part = findLogo($('overlay'));
+  } catch (e) { /* then there's no logo there */ }
+  const scale = part ? Math.min(1, 1600 / part[2]) : 0;
+  logo.width = part ? Math.max(1, Math.round(part[2] * scale)) : 0;
+  logo.height = part ? Math.max(1, Math.round(part[3] * scale)) : 0;
+  if (part) logo.getContext('2d').drawImage($('overlay'), ...part, 0, 0, logo.width, logo.height);
+  logo.hidden = !part;
+  logoPart = part;
+  logoPlace = '';
+  placeLogo();
+};
+
+/**
+ * Keeps the logo in the corner and at the size it has in the booth and in the photos, measured from
+ * the edges of the screen. It gets a little smaller to stay clear of the words. If that's not
+ * enough, because it's in the middle, they move up.
+ */
+function placeLogo(flipped = logoFlipped) {
+  logoFlipped = flipped;
+  const logo = $('logo'), welcome = $('welcome'), h1 = welcome.querySelector('h1');
+  if (screen !== 'welcome' || split) return;
+  const W = innerWidth, H = innerHeight;
+  const place = logo.hidden ? 'none' : [W, H, flipped, logo.width, logo.height, ...logoPart, h1.offsetWidth, h1.offsetHeight].join();
+  if (place === logoPlace) return;
+  logoPlace = place;
+  welcome.style.paddingBottom = '';
+  if (logo.hidden) return;
+  const {naturalWidth: fw, naturalHeight: fh} = $('overlay');
+  // about the size of the booth's preview, which isn't laid out now
+  const preview = Math.min(H * 0.91 / fh, W * (W > H ? 0.757 : 0.96) / fw);
+  let [x, y, w, h] = logoPart;
+  if (flipped) x = fw - x - w;
+  const EDGE = 20;
+  const put = scale => {
+    const middle = (x + w / 2) / fw;
+    const left = middle < 0.4 ? EDGE + x * scale : middle > 0.6 ? W - EDGE - (fw - x) * scale : W / 2 + (x - fw / 2) * scale;
+    const top = y + h / 2 < fh / 2 ? EDGE + y * scale : H - EDGE - (fh - y) * scale;
+    Object.assign(logo.style, {left: left + 'px', top: top + 'px', width: w * scale + 'px', height: h * scale + 'px', scale: flipped ? '-1 1' : ''});
+  };
+  const covers = (list, gap) => {
+    const a = logo.getBoundingClientRect();
+    return list.map(e => e.getBoundingClientRect()).filter(b => b.width &&
+      a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap);
+  };
+  const words = [h1, $('start'), welcome.querySelector('ol')];
+  const free = [1, 0.92, 0.84, 0.76, 0.68, 0.6].some(size => {
+    put(preview * size);
+    return !covers(words, 12).length;
+  });
+  if (!free) {
+    put(Math.min(preview, H * 0.1 / h));
+    if (covers(words, 12).length) welcome.style.paddingBottom = H - logo.getBoundingClientRect().top + 14 + 'px';
+  }
+  const buttons = covers([$('host'), $('play')], 8);
+  if (buttons.length) logo.style.top = Math.max(...buttons.map(b => b.bottom)) + 14 + 'px';
+}
+addEventListener('resize', () => placeLogo());
 
 /** A still of the preview as it is now. Null if it can't be had. */
 function snapPreview() {
@@ -646,13 +776,12 @@ function showPhoto(id) {
   if (changed && split) shareGallery(id);
   if (changed) {
     resetZoom();
-    $('full').src = photoUrl(id);
     setGlow(id);
   }
   syncThumbs($('viewerThumbs'), photos, 'button', showPhoto);
   const index = photos.findIndex(p => p.id === id);
-  setBeside($('before'), photos[index - 1]);
-  setBeside($('after'), photos[index + 1]);
+  placePhotos(index);
+  $('endLabel').textContent = photos.length === 1 ? 'Download photo' : 'Download all ' + photos.length + ' photos';
   $('viewerTitle').textContent = 'Photo ' + (index + 1) + ' of ' + photos.length;
   const upload = uploads[photos[index].upload] ? photos[index].upload : 'pending';
   const status = $('viewerStatus');
@@ -669,10 +798,38 @@ function showPhoto(id) {
   document.querySelectorAll('#viewer .next').forEach(b => { b.disabled = index >= photos.length - 1; });
 }
 
-/** Loads a neighbouring photo ahead of the swipe that brings it in. */
-function setBeside(img, photo) {
-  if (!photo) img.removeAttribute('src');
-  else if (img.getAttribute('src') !== photoUrl(photo.id)) img.src = photoUrl(photo.id);
+/**
+ * Puts photo `index` in the middle and loads its neighbours ahead of the swipe that brings them in.
+ * An image keeps its photo for life and moves between the three places instead: one that's given
+ * another photo would go on showing the old one until the new one has loaded. Until then, the
+ * thumbnail stands in.
+ */
+function placePhotos(index) {
+  const places = ['before', 'full', 'after'];
+  const old = places.map($);
+  const now = places.map((place, i) => {
+    const id = photos[index + i - 1]?.id || '';
+    let img = old.find(o => (o.dataset.photo || '') === id && (id || o === old[i]));
+    if (!img) {
+      img = new Image();
+      img.alt = '';
+      img.draggable = false; // a mouse drag would pick the image up instead
+      if (id) {
+        img.dataset.photo = id;
+        img.style.backgroundImage = 'url("' + photoUrl(id) + '/thumb")';
+        img.src = photoUrl(id);
+      }
+    }
+    return img;
+  });
+  if (now.every((img, i) => img === old[i])) return;
+  const box = old[0].parentElement;
+  old.forEach(img => { if (!now.includes(img)) img.remove(); });
+  now.forEach((img, i) => {
+    img.id = places[i];
+    img.className = places[i] === 'full' ? '' : 'beside';
+  });
+  box.prepend(...now);
 }
 
 /** Stops at both ends. */
@@ -698,7 +855,7 @@ function closeViewer() {
   pointers.clear();
   resetZoom();
   $('viewer').hidden = true;
-  for (const id of ['before', 'full', 'after']) $(id).removeAttribute('src');
+  placePhotos(-2); // lets go of all three
   $('viewerThumbs').replaceChildren();
 }
 
@@ -751,9 +908,11 @@ function clampZoom() {
   const w = img.clientWidth;
   const h = img.clientHeight;
   // the picture is letterboxed inside the element
-  const fit = Math.min(w / img.naturalWidth, h / img.naturalHeight) || 0;
-  const maxX = Math.max(0, (img.naturalWidth * fit * zoom.scale - w) / 2);
-  const maxY = Math.max(0, (img.naturalHeight * fit * zoom.scale - h) / 2);
+  const fullW = img.naturalWidth || w; // not loaded yet
+  const fullH = img.naturalHeight || h;
+  const fit = Math.min(w / fullW, h / fullH);
+  const maxX = Math.max(0, (fullW * fit * zoom.scale - w) / 2);
+  const maxY = Math.max(0, (fullH * fit * zoom.scale - h) / 2);
   zoom.x = Math.min(maxX, Math.max(-maxX, zoom.x));
   zoom.y = Math.min(maxY, Math.max(-maxY, zoom.y));
 }
@@ -1048,6 +1207,7 @@ if (window.BoothApp?.unlock) {
 timerButtons.forEach(b => { b.onclick = () => setTimer(Number(b.dataset.s)); });
 const saved = localStorage.getItem('pb.timer');
 setTimer(['0', '2', '3', '5'].includes(saved) ? Number(saved) : 3);
+$('noFilter').onclick = () => { setFilter('none'); toggleFilters(false); };
 $('filterBtn').onclick = e => { e.stopPropagation(); toggleFilters(); };
 document.addEventListener('click', e => { if (!$('filters').contains(e.target)) toggleFilters(false); });
 $('start').onclick = start;
@@ -1068,7 +1228,6 @@ const gallery = $('viewer').firstElementChild;
 gallery.onpointerdown = onPointerDown;
 gallery.onpointermove = onPointerMove;
 gallery.onpointerup = gallery.onpointercancel = onPointerUp;
-$('full').draggable = false; // a mouse drag would pick the image up instead
 $('dialogOk').onclick = () => closeDialog(true);
 $('dialogCancel').onclick = () => closeDialog(false);
 $('take').onclick = connect;

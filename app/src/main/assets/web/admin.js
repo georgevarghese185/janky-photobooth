@@ -102,11 +102,11 @@ let driveRequest = 0; // an older reply must not overwrite a newer one
 
 function showDrive(d) {
   $('drive').hidden = false;
-  $('driveError').textContent = d.error || '';
+  $('driveError').textContent = d.error || d.problemText || '';
   $('driveForm').hidden = d.state !== 'disconnected';
   $('drivePending').hidden = d.state !== 'pending';
   $('driveConnected').hidden = d.state !== 'connected';
-  $('driveSummary').textContent = d.state === 'connected' ? 'Connected' : d.state === 'pending' ? 'Waiting for your code' : 'Not connected';
+  $('driveSummary').textContent = d.state === 'connected' ? (d.problem ? 'Needs fixing' : 'Connected') : d.state === 'pending' ? 'Waiting for your code' : 'Not connected';
   if (d.state !== 'connected') $('driveCard').open = true;
   if (!d.hasSecret) $('driveClient').open = true;
   // don't overwrite what's being typed
@@ -167,10 +167,14 @@ $('driveForm').onsubmit = async e => {
 $('cancelConnect').onclick = () => driveAction($('cancelConnect'), 'POST', '/cancel');
 $('checkFolder').onclick = () => driveAction($('checkFolder'), 'POST', '/folder');
 $('disconnect').onclick = () => {
-  if (confirm('Disconnect Google Drive?')) driveAction($('disconnect'), 'DELETE', '');
+  if (confirm('Disconnect Google Drive on this phone? New photos wait here until you connect it again.')) driveAction($('disconnect'), 'DELETE', '');
 };
 
+let hasFrame = false;
+
 function showFrame(frame) {
+  hasFrame = !!frame;
+  showLogoRow();
   $('frameInfo').textContent = frame ? frame.width + ' × ' + frame.height + ' px' : 'No frame';
   $('framePreview').hidden = !frame;
   if (frame) $('framePreview').src = '/api/overlay/' + frame.name;
@@ -258,17 +262,113 @@ $('filtersOn').onchange = async () => {
   else $('filtersOn').checked = !on;
 };
 
-async function loadMirror() {
-  const r = await call('GET', '/api/admin/mirror');
-  if (r) $('mirrorOn').checked = (await r.json()).enabled;
+function showMirror(m) {
+  $('mirrorOn').checked = m.enabled;
+  $('logoOn').checked = m.frameReadable;
+  showLogoRow();
 }
 
-$('mirrorOn').onchange = async () => {
-  const on = $('mirrorOn').checked;
-  const r = await call('POST', '/api/admin/mirror/' + (on ? 'on' : 'off'));
-  if (r) $('mirrorOn').checked = (await r.json()).enabled;
-  else $('mirrorOn').checked = !on;
+/** It only matters while the picture is mirrored and there's a frame. */
+function showLogoRow() {
+  $('logoRow').hidden = !$('mirrorOn').checked || !hasFrame;
+}
+
+async function loadMirror() {
+  const r = await call('GET', '/api/admin/mirror');
+  if (r) showMirror(await r.json());
+}
+
+for (const [id, path] of [['mirrorOn', ''], ['logoOn', 'logo/']]) {
+  $(id).onchange = async () => {
+    const on = $(id).checked;
+    const r = await call('POST', '/api/admin/mirror/' + path + (on ? 'on' : 'off'));
+    if (r) showMirror(await r.json());
+    else $(id).checked = !on;
+  };
+}
+
+// ---- brightness and white balance ----
+
+const WHITES = {auto: 'Auto', coolest: 'Coolest', cool: 'Cool', neutral: 'Neutral', warm: 'Warm', warmest: 'Warmest'};
+let lookNext = null; // the newest change that isn't sent yet
+let lookBusy = false;
+
+function showLook(l) {
+  $('lookOff').hidden = l.ready;
+  $('lookControls').hidden = !l.ready;
+  $('lookSummary').textContent = l.white === 'auto' && !l.lock && !l.brightness ? 'Automatic' : 'Adjusted';
+  if (!l.ready) return;
+  const bright = $('bright');
+  $('brightRow').hidden = l.min === l.max;
+  Object.assign(bright, {min: l.min, max: l.max, step: 1});
+  bright.dataset.step = l.step;
+  if (!lookNext) bright.value = l.brightness;
+  showBright();
+  $('whiteRow').hidden = l.whites.length < 2;
+  $('whites').replaceChildren(...l.whites.map(id => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = id;
+    b.textContent = WHITES[id];
+    b.setAttribute('aria-pressed', id === l.white);
+    b.onclick = () => changeLook({white: id});
+    return b;
+  }));
+  $('lockRow').hidden = !l.canLock || l.white !== 'auto';
+  $('lockOn').checked = l.lock;
+}
+
+function showBright() {
+  const ev = $('bright').value * $('bright').dataset.step;
+  $('brightNow').textContent = Math.abs(ev) < 0.05 ? 'Normal' : (ev > 0 ? '+' : '−') + Math.abs(ev).toFixed(1);
+}
+
+async function loadLook() {
+  const r = await call('GET', '/api/admin/look');
+  if (r) showLook(await r.json());
+}
+
+/** One request at a time. Whatever changes meanwhile goes out together in the next one. */
+async function changeLook(change) {
+  lookNext = {...lookNext, ...change};
+  if (lookBusy) return;
+  lookBusy = true;
+  while (lookNext) {
+    const now = lookNext;
+    lookNext = null;
+    const r = await call('POST', '/api/admin/look', now);
+    if (r) showLook(await r.json());
+    else await loadLook();
+  }
+  lookBusy = false;
+}
+
+$('bright').oninput = () => {
+  showBright();
+  changeLook({brightness: +$('bright').value});
 };
+$('lockOn').onchange = () => changeLook({lock: $('lockOn').checked});
+$('lookReset').onclick = () => changeLook({white: 'auto', lock: false, brightness: 0});
+
+/** What the camera sees, while the card is open. The tablet's stream isn't disturbed. */
+let lookTimer;
+function lookFrame() {
+  clearTimeout(lookTimer);
+  if ($('lookCard').open && !document.hidden) $('lookImage').src = '/api/frame.jpg?' + Date.now();
+}
+function lookSeen(ok) {
+  $('lookImage').hidden = !ok;
+  $('lookNone').hidden = ok;
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(lookFrame, ok ? 300 : 2000);
+}
+$('lookImage').onload = () => lookSeen(true);
+$('lookImage').onerror = () => lookSeen(false);
+$('lookCard').ontoggle = () => {
+  if ($('lookCard').open) loadLook();
+  lookFrame();
+};
+document.addEventListener('visibilitychange', lookFrame);
 
 if (phone) $('logout').textContent = 'Close';
 // the tablet app has no picture picker
@@ -370,5 +470,6 @@ loadFrame();
 loadPickup();
 loadFilters();
 loadMirror();
+loadLook();
 setInterval(loadStatus, 5000);
 setInterval(refresh, 10000);

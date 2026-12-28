@@ -29,7 +29,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 
 ## Controller web app (tablet)
 - Look: [docs/design/](docs/design/) (mockups and design system). Fonts are served by the phone.
-- A welcome screen explains the steps; "Start session" opens the booth. It returns for every new session.
+- The welcome screen is the live picture, full screen like a mirror, with the headline and one button: "Start" opens the booth. The steps below it are only text. The photo frame isn't shown there, but the logo on it is, in the corner where the booth and the photos have it: the biggest piece if the frame has several, none if it is one big border. It returns for every new session.
 - Live preview: MJPEG over HTTP(S), 1280x960 for 4:3 (1280x720 for 16:9), up to 15 fps. WebRTC may come later if the lag is bad.
 - Capture button with timer options: 2s / 3s / 5s. The countdown and beep play on the tablet.
   - After the countdown, "Hold still…" shows until the phone reports the picture is taken (focusing can delay it). Only then the shutter beep, flash and shrink-to-stack animation, on the tablet and the viewfinder.
@@ -37,7 +37,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - Screens change with a short movement (about 0.25 s) that never delays a tap.
 - A photo stack (latest shot and count) opens a gallery of the current session; guests can delete photos or keep taking more. Swiping left/right changes photo; pinching zooms (up to 4x), and one finger then drags.
 - On a wide landscape tablet the controls sit beside the preview, so it uses the full height. Otherwise they sit below it.
-- The gallery's "Done, get our photos" button ends the session and leads to the QR code. It needs at least one photo.
+- The gallery's "Download all photos" button ends the session and leads to the QR code. It needs at least one photo.
 - Only photos taken from the tablet belong to the session. Shots taken with the phone's own shutter (operator test shots) are saved as usual but never shown in the strip or uploaded.
 
 ## Viewfinder screen (optional)
@@ -46,12 +46,13 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - The controller is just touch controls: start, timer, capture, end session, "Start new session", and the gallery's thumbnails, next/previous and delete. Beeps play there too.
 - The viewfinder shows what the controller is doing: the photo open in the gallery (full screen), the upload progress, and the QR code (big, with the "photograph it" tip). The controller's QR screen just says the code is on the big screen.
 - The controller repeats its open photo every poll; the viewfinder drops it after ~6 s without one, so a closed tab doesn't leave a photo up.
-- The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. Saved photos are never flipped.
+- The live preview (tablet and second screen) is mirrored by default, since it faces the guests. Admin can turn it off. The photo frame isn't mirrored along with it, so a logo reads correctly; turning off "Keep the logo readable" flips the frame too. Saved photos are never flipped.
 - One viewfinder at a time (newest wins).
 
 ## Status page (`/status.html`)
 - The host and status pages share their own calm look (`host.css`: colours, type, spacing) and one health indicator (`dial.js`), used at two sizes.
 - A circle, green or red, with a tick or the number of things to fix, and around it a ring with one piece per part. Below it, what's broken comes first, each with a "Fix this" button: Google's sign-in from start to finish, connecting the tablet, retrying uploads (also those given up on), or short steps. It notices by itself when it's fixed. Then what works, and a list of what happened. While it's open it makes a sound and buzzes when something breaks or recovers; the host can turn that off.
+- Google Drive counts as working only if Google has just said so: the phone makes a real request every 30 s. It turns red at once if Google refuses or the account is full, and after 75 s without an answer.
 - `boothParts()` in `health.js` decides what counts as a problem, for this page, the host page and the dot on the tablet's lock.
 
 ## Keeping it running unattended
@@ -66,6 +67,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 
 ## Host page (`/admin`)
 - One page for the host, made for a phone screen: how the booth is doing, All photos, the welcome message, switches for the slideshow, filters and mirroring, and setup (Drive, guest links, frame, devices, password).
+- "Camera look" there sets the camera's brightness and white balance (automatic, five steps from cool to warm, or automatic but held as it is now), with a live picture while a tablet is watching (`CameraLook.kt`). The camera applies them, so the preview and the photos match. They're kept, and set again whenever the camera starts. The "Adjust" button on the phone's camera screen opens the same settings over the picture.
 - On the camera phone: the Host button on the camera screen, or "Open host controls" in Booth setup. It opens over the camera, which keeps working, and needs no password there.
 - On the tablet: lock, then Settings. On any other phone on the Wi-Fi: "Use another phone" on the page shows a QR code and sends the link. The link holds no password.
 - In the tablet app it locks like All photos does. On the host's own phone it stays signed in for 12 hours.
@@ -114,15 +116,19 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - If framing fails, the unframed photo is used.
 
 ## Filters
-- Face props (Party hat, Disguise, Big head, Big mouth, Bug eyes, Tiny face) follow every face in the preview and are applied to the saved photo (`FaceProps.kt`, `FaceGeometry.kt`). Idea for later: face swap.
+- The picker has three sections: **Pretty** (Flower crown, Ring bling, Veil, Tiara, Butterflies, Hearts, Heart glasses), **Lighting** (Dreamy, Golden hour, Candlelight, Rosy, Party lights, Bright, Film, Glam B&W) and **Funny** (Party hat, Disguise, Big mouth, Bug eyes).
+- The pretty and funny ones follow every face in the preview and are applied to the saved photo (`FaceProps.kt`, `FaceGeometry.kt`). Idea for later: face swap.
+- The preview never waits for faces. They're searched for on the side (`LiveProps`), and `FaceTracker` says where each should be by now, going by how it moved. A filter appears when its face is found. Known faces are followed first; other parts of the picture are searched in turn, for people who join.
 - Faces are found on the phone with MediaPipe's Face Landmarker (no Play Services). Pictures never leave the phone for this, and MediaPipe's usage statistics are switched off in the manifest. If face tracking fails, the plain preview and photo are used.
 - The model, `app/src/main/assets/face_landmarker.task`, comes from Google's Face Landmarker page.
 
-- Built-in looks (Original, Dreamy, Film, B&W), picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
-- Each look is defined once (colour matrix, brightness curve, tint by brightness, glow, outlines, vignette, grain) in `PhotoFilters.kt`. The tablet stream applies it to each frame (`LiveFilter`, in YUV); saved photos get it at full resolution (`FilterRender`). The phone's own screen doesn't show it.
+- Picked on the tablet over the preview. One choice for the whole booth; the phone is the source of truth and every tablet shows it.
+- Each look is defined once (colour matrix, brightness curve, soft focus, tint by brightness, glow, coloured lights, vignette, grain) in `PhotoFilters.kt`. The tablet stream applies it to each frame (`LiveFilter`, in YUV); saved photos get it at full resolution (`FilterRender`). The phone's own screen doesn't show it.
 - The filter in effect when the photo is saved is used. Like a frame, it makes an edited copy: the phone keeps the original, and the session gallery and Drive get the copy. The frame goes on top of the filter.
+- To be quick, a filter is put on the photo by all of the phone's cores, faces are first looked for where the preview had them, and the preview rests meanwhile. The booth test build isn't debuggable, because Android runs those much slower. The phone's log (`PhotoFrame`) says how long each step took.
 - Admin page: "Allow filters" switch (on by default). Off hides the picker and makes every preview frame and photo Original.
-- The picker shows a little drawn face per filter. Each new session starts with Original.
+- On a wide tablet, six of them are on the camera screen itself under "Try a filter". A second tap takes it off, and so does "Remove filter", which takes the heading's place while a filter is on.
+- The picker shows what each filter does on a drawn guest (`assets/web/filters/`). The pretty ones also brighten the photo slightly. Each new session starts with Original.
 - The picker is disabled during a countdown or capture. If filtering fails, the unfiltered photo is used.
 - Grain differs frame to frame and is sized relative to the image, so the photo's grain won't match the preview pixel for pixel.
 
@@ -136,7 +142,7 @@ Fork of the GrapheneOS Camera app (runs on any Android phone) turned into a LAN-
 - OAuth **device code flow**: the admin page shows a code, which the admin enters at google.com/device. No Play Services needed.
 - Scope: `drive.file`, so the app creates and owns the root `Photobooth` folder itself.
 - The OAuth client ID and secret ("TVs and Limited Input devices" client) are entered once on the admin page and stored on the phone. They are never committed to the repo.
-- The phone stores the refresh token in private SharedPreferences excluded from backups. **Disconnect** requests revocation. Access can also be revoked from the Google account.
+- The phone stores the refresh token in private SharedPreferences excluded from backups. **Disconnect** only forgets this phone's sign-in. It doesn't revoke it, because Google then signs out every phone with the same account and client. To end all access, remove it in the Google account.
 - For a rehearsal, enable the **Google Drive API**, configure the OAuth consent screen, leave the app in **Testing**, add the operator as a test user and create the device client. Only the operator signs in.
 - Google [expires Drive authorizations after seven days in Testing](https://support.google.com/cloud/answer/15549945?hl=en). Reconnect before an event and check a fresh upload. Guest links expire independently of the operator's sign-in.
 - Sign-in finishes on the phone even if the admin page is closed. A restart of the app before approval means starting again.

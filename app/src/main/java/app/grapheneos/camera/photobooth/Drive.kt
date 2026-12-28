@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** The message is shown on the admin page. [code] is the HTTP status, 0 if there was none. */
@@ -32,7 +33,6 @@ object Drive {
 
     private const val DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code"
     private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
-    private const val REVOKE_URL = "https://oauth2.googleapis.com/revoke"
     private const val API = "https://www.googleapis.com/drive/v3"
     private const val UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
     private const val SCOPE = "https://www.googleapis.com/auth/drive.file"
@@ -41,6 +41,12 @@ object Drive {
     private const val FOLDER_NAME = "Photobooth"
     const val SESSION_FOLDER_MISSING = "Session folder is missing"
     const val UNREACHABLE = "Could not reach Google. Is the phone online?"
+    private const val FULL = "Google Drive is full. Make some space, or connect another account."
+
+    private const val CHECK_MS = 30_000L
+
+    /** No answer from Google for this long is a problem. One missed check is just a blip. */
+    private const val SILENT_MS = 75_000L
 
     /** appProperties that mark what this app created, so a lost reply doesn't duplicate it. */
     private const val PROP_SESSION = "pbSession"
@@ -69,6 +75,13 @@ object Drive {
     private val folderLock = Any()
     private val poller = Executors.newSingleThreadScheduledExecutor()
 
+    // How the last check went. A saved token alone doesn't mean that Drive still works.
+    private val checker = Executors.newSingleThreadScheduledExecutor()
+    private var watch: ScheduledFuture<*>? = null
+    private var checked = false // Google has said yes since the app started or connected
+    private var answeredAt = 0L // elapsedRealtime of that yes, or of when the wait for it began
+    private var refusal: String? = null // Google answered, but it isn't usable
+
     @Synchronized
     fun init(context: Context) {
         if (prefs != null) return
@@ -85,6 +98,7 @@ object Drive {
 
     private fun saved(key: String): String? = prefs().getString(key, null)
 
+    /** Whether it's signed in. See [problem] for whether that still works. */
     @Synchronized
     fun isConnected(): Boolean = saved(KEY_REFRESH_TOKEN) != null
 
@@ -116,7 +130,86 @@ object Drive {
                 p?.let { (it.expiresAt - SystemClock.elapsedRealtime()) / 1000 } ?: JSONObject.NULL
             )
             .put("error", lastError ?: JSONObject.NULL)
+            .put("problem", problem() ?: JSONObject.NULL)
+            .put("problemText", refusal ?: if (problem() != null) UNREACHABLE else JSONObject.NULL)
     }
+
+    // ---- is it still working? ----
+
+    /** Asks Google every [CHECK_MS] while the booth runs. Call it once the upload queue is ready. */
+    @Synchronized
+    fun startWatching() {
+        if (watch != null) return
+        answeredAt = SystemClock.elapsedRealtime()
+        watch = checker.scheduleWithFixedDelay({
+            try {
+                check()
+            } catch (e: Exception) { // it would end the schedule
+                Log.e(TAG, "Drive check failed", e)
+            }
+        }, 0, CHECK_MS, TimeUnit.MILLISECONDS)
+    }
+
+    @Synchronized
+    fun stopWatching() {
+        watch?.cancel(false)
+        watch = null
+    }
+
+    /**
+     * Makes a real request, so a sign-in that was ended elsewhere is noticed: [accessToken] then
+     * forgets it. With [now], no answer counts as a problem straight away.
+     */
+    fun check(now: Boolean = false) {
+        val started = synchronized(this) {
+            if (!isConnected()) return
+            generation
+        }
+        val answer = try {
+            val r = driveCall {
+                GoogleHttp.get("$API/about?fields=user(emailAddress),storageQuota(limit,usage)", it)
+            }
+            val quota = r.json.optJSONObject("storageQuota")
+            val limit = quota?.optString("limit")?.toLongOrNull() // missing if it's unlimited
+            val usage = quota?.optString("usage")?.toLongOrNull()
+            if (limit != null && usage != null && usage >= limit) FULL else null
+        } catch (e: DriveException) {
+            if (e.message == UNREACHABLE || e.code == 429 || e.code >= 500) {
+                if (now) synchronized(this) { answeredAt = SystemClock.elapsedRealtime() - SILENT_MS - 1 }
+                return // problem() notices if it lasts
+            }
+            e.message ?: "Google Drive failed"
+        }
+        val recovered = synchronized(this) {
+            if (started != generation) return // signed out, or in again, meanwhile
+            val before = problem()
+            refusal = answer
+            if (answer == null) markWorking()
+            before != null && answer == null
+        }
+        if (recovered) UploadQueue.wake() // outside the lock, like in poll()
+    }
+
+    @Synchronized
+    private fun markWorking() {
+        refusal = null
+        checked = true
+        answeredAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Why a signed-in Drive can't be used: "full", "refused" or "offline". Null if it's fine. */
+    @Synchronized
+    fun problem(): String? = when {
+        !isConnected() -> null
+        refusal == FULL -> "full"
+        refusal != null -> "refused"
+        SystemClock.elapsedRealtime() - answeredAt > SILENT_MS -> "offline"
+        else -> null
+    }
+
+    /** False until Google has answered for the first time. */
+    @Synchronized
+    fun isChecked(): Boolean = checked
 
     // ---- connecting ----
 
@@ -245,6 +338,7 @@ object Drive {
             // durable: losing it means signing in again
             prefs().edit().putString(KEY_REFRESH_TOKEN, refresh).commit()
             rememberAccessToken(r.json)
+            markWorking()
             pending = null
         }
         // the connection stands even if these fail: the admin page offers a retry
@@ -269,30 +363,18 @@ object Drive {
             if (email.isNotEmpty()) prefs().edit().putString(KEY_EMAIL, email).apply()
         }
         rootFolderId()
+        check()
         UploadQueue.wake()
     }
 
-    /** Revokes the token at Google (best effort) and forgets it. The client ID and secret stay. */
+    /**
+     * Forgets this phone's sign-in. The client ID and secret stay. It isn't revoked at Google: that
+     * ends the access of every phone that uses the same account and client, not just this one's.
+     */
+    @Synchronized
     fun disconnect() {
-        val token: String?
-        synchronized(this) {
-            token = saved(KEY_REFRESH_TOKEN)
-            forgetTokens()
-            lastError = null
-        }
-        if (token == null) return
-        val revoked = try {
-            GoogleHttp.postForm(REVOKE_URL, mapOf("token" to token)).ok
-        } catch (e: IOException) {
-            Log.w(TAG, "Could not revoke the token", e)
-            false
-        }
-        if (!revoked) {
-            synchronized(this) {
-                lastError = "Disconnected here, but Google wasn’t told. " +
-                    "Remove the access at myaccount.google.com/permissions."
-            }
-        }
+        forgetTokens()
+        lastError = null
     }
 
     @Synchronized
@@ -300,6 +382,8 @@ object Drive {
         generation++
         pending = null
         accessToken = null
+        refusal = null
+        checked = false
         prefs().edit()
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_EMAIL)

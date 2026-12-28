@@ -49,6 +49,11 @@ object RemoteCapture {
     var shots = 0
         private set
 
+    /** True while a filter or frame is put on a photo. The preview rests, so that it's done sooner. */
+    @Volatile
+    var editing = false
+        private set
+
     /** True from the request until the camera has taken the picture. */
     @Volatile
     var holdStill = false
@@ -220,12 +225,15 @@ object RemoteCapture {
             addToSession(future, item, null, null)
             return
         }
+        editing = true
         framer.execute {
             val framed = try {
                 PhotoFrame.apply(context, item.uri, frame, filter, "PB_${item.dateString}.jpg")
             } catch (e: Throwable) { // out of memory too: an unedited photo beats a lost one
                 Log.e(TAG, "Could not add the frame or filter", e)
                 null
+            } finally {
+                editing = false
             }
             main.post { addToSession(future, item, frame, framed) }
         }
